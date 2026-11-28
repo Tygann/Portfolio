@@ -13,9 +13,9 @@ async function files(directory) {
     ? files(resolve(directory, entry.name)) : resolve(directory, entry.name)))).flat();
 }
 
-test('static output contains twelve content pages, three error pages, and an OAuth fallback, without authoring files', async () => {
+test('static output contains thirteen content pages, three error pages, and an OAuth fallback, without authoring files', async () => {
   const output = await files(root);
-  assert.equal(output.filter(path => path.endsWith('.html')).length, 16);
+  assert.equal(output.filter(path => path.endsWith('.html')).length, 17);
   for (const path of output) {
     const relative = path.slice(root.length + 1).replaceAll('\\', '/');
     assert.ok(!/^(src|docs|scripts|source-assets|cloudflare|node_modules|_astro)\//.test(relative), relative);

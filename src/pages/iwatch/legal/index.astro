@@ -1,0 +1,48 @@
+---
+import SiteLayout from "../../../layouts/SiteLayout.astro";
+const page = {
+  "brand": "iwatch",
+  "title": "Legal · iWatch",
+  "description": "Third-party data and integration credits for iWatch.",
+  "canonical": "https://tylerkeegan.com/iwatch/legal/",
+  "bodyClass": "theme-iwatch",
+  "documentPage": true,
+  "footerClass": "footer app-footer",
+  "footerLinks": [
+    {
+      "href": "/iwatch/support/",
+      "label": "Support"
+    },
+    {
+      "href": "/iwatch/privacy/",
+      "label": "Privacy"
+    },
+    {
+      "href": "/iwatch/legal/",
+      "aria-current": "page",
+      "label": "Legal"
+    },
+    {
+      "href": "/",
+      "label": "Portfolio"
+    }
+  ],
+  "footerSeparators": false
+};
+---
+<SiteLayout {...page}>
+  <div class="hero-wrap">
+    <section class="hero document-hero">
+      <span class="tile"><img fetchpriority="high" width="88" height="88" decoding="async" src="/icons/iwatch-web.png" alt="iWatch app icon"></span>
+      <h1>Legal</h1>
+      <p class="meta">Third-party credits</p>
+    </section>
+  </div>
+  <article class="document-copy" aria-label="Third-party credits">
+    <h2>The Movie Database (TMDB)</h2>
+    <p><a href="https://www.themoviedb.org/"><img src="/iwatch/tmdb.png" width="80" height="34" alt="The Movie Database"></a></p>
+    <p>iWatch uses TMDB for movie and TV information and artwork. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+    <h2>Trakt</h2>
+    <p>iWatch offers optional watchlist and viewing history sync through <a href="https://trakt.tv/">Trakt</a>. iWatch uses Trakt but is not endorsed or certified by Trakt.</p>
+  </article>
+</SiteLayout>

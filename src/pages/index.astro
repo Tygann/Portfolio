@@ -1,6 +1,5 @@
 ---
 import SiteLayout from "../layouts/SiteLayout.astro";
-import Device from "../components/Device.astro";
 const page = {
   "brand": "portfolio",
   "title": "Tyler Keegan · App Designer and Developer",
@@ -77,20 +76,6 @@ const page = {
       </div>
     </section>
 
-    <section class="case-study" aria-labelledby="homestead-case-study">
-      <div>
-        <p class="eyebrow">Homestead design case study</p>
-        <h2 id="homestead-case-study">Make frequent controls easy to reach.</h2>
-        <p>A Home Assistant setup can have dozens of devices. A dashboard needs to make the few you use every day easy to find and adjust.</p>
-        <p>I designed and built resizable cards so people can give a control like the thermostat more room and keep simple controls compact. The card editor shows a preview alongside the settings so you can see what you’re changing before you save.</p>
-        <a class="link" href="https://homesteadcontrol.com/">Explore Homestead <span class="link-chevron" aria-hidden="true"></span></a>
-      </div>
-      <figure>
-        <Device light="/homestead/screens/thermostat-customization-light.webp" dark="/homestead/screens/thermostat-customization-dark.webp" alt="Homestead’s Edit Card screen with a square thermostat card preview and a Size setting" />
-        <figcaption>The preview shows the thermostat’s temperature controls. The Size row below sets how much dashboard space the card uses.</figcaption>
-      </figure>
-    </section>
-
     <section id="about" class="about">
       <h2>Designed for everyday life.</h2>
       <div class="about-copy">
@@ -117,36 +102,3 @@ const page = {
       </div>
     </section>
 </SiteLayout>
-
-<style>
-  .case-study {
-    display: grid;
-    gap: var(--space-6);
-    align-items: center;
-    padding-block: var(--space-6);
-  }
-
-  .case-study h2 {
-    text-wrap: balance;
-  }
-
-  .case-study p:not(.eyebrow) {
-    margin-block: 1rem;
-    color: var(--text-2);
-    max-width: 56ch;
-  }
-
-  .case-study figcaption {
-    max-width: 36ch;
-    margin: 1rem auto 0;
-    color: var(--text-2);
-    font-size: 0.875rem;
-    text-align: center;
-  }
-
-  @media (min-width: 48rem) {
-    .case-study {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr);
-    }
-  }
-</style>

@@ -1,6 +1,9 @@
 ---
 import SiteLayout from "../../layouts/SiteLayout.astro";
 import Device from "../../components/Device.astro";
+import { brands } from "../../data/brands.js";
+
+const appStoreURL = brands.homestead.action.href;
 const page = {
   "brand": "homestead",
   "title": "Homestead · Home Assistant for iPhone and iPad",
@@ -25,6 +28,10 @@ const page = {
     {
       "href": "https://tylerkeegan.com/homestead/legal/",
       "label": "Legal"
+    },
+    {
+      "href": "https://testflight.apple.com/join/WU5kETTE",
+      "label": "Join the beta"
     }
   ],
   "footerSeparators": false
@@ -38,9 +45,14 @@ const page = {
           <h1>Your home,<br>truly native.</h1>
           <p class="lede">Control your Home Assistant home on iPhone and iPad. Your devices, dashboards, and history. All close at hand.</p>
           <div class="actions">
-            <a class="button testflight-button" href="https://testflight.apple.com/join/WU5kETTE">Join the beta on TestFlight</a>
+            <a class="store-badge" href={appStoreURL}>
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/white/en-us">
+                <img width="120" height="40" decoding="async" src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us" alt="Download on the App Store">
+              </picture>
+            </a>
           </div>
-          <p class="meta">In beta for iPhone and iPad.<br>Requires an existing Home Assistant installation.</p>
+          <p class="meta">Available for iPhone and iPad.<br>Requires an existing Home Assistant installation.</p>
         </div>
         <Device light="/homestead/screens/welcome-light.webp" dark="/homestead/screens/welcome-dark.webp" alt="Homestead welcome screen" hero />
       </section>
@@ -86,7 +98,7 @@ const page = {
       <h2>Make yourself at home.</h2>
       <p class="lede">Your home. At your fingertips.</p>
       <div class="actions">
-        <a class="button testflight-button" href="https://testflight.apple.com/join/WU5kETTE">Join the beta on TestFlight</a>
+        <a class="button" href={appStoreURL}>Get Homestead for iPhone and iPad</a>
         <a class="link" href="/homestead/support/">Get support</a>
       </div>
     </section>

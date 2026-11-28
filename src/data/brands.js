@@ -43,8 +43,8 @@ export const brands = {
     "socialAlt": "Homestead app icon and the line “Your home, truly native.” above a row of home control tiles, with a glowing amber light switched on in the middle",
     "action": {
       "class": "pill",
-      "href": "https://testflight.apple.com/join/WU5kETTE",
-      "label": "Join the beta"
+      "href": "https://apps.apple.com/us/app/homestead-home-assistant/id6771905390",
+      "label": "App Store"
     }
   },
   "iwatch": {

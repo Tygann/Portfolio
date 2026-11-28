@@ -5,10 +5,10 @@ import { join } from 'node:path';
 const SIZE = 180;
 const output = (name) => join('dist', 'icons', `touch-${name}.png`);
 
-// Memoji on a mid-tone blue that reads on both light and dark home screens.
+// Memoji on a blue gradient sampled from the Kestrel Build Home Screen icon.
 const gradient = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}">
   <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#9CC9F2"/><stop offset="1" stop-color="#5A93DA"/>
+    <stop offset="0" stop-color="#62C1F8"/><stop offset="1" stop-color="#2386E7"/>
   </linearGradient></defs>
   <rect width="${SIZE}" height="${SIZE}" fill="url(#g)"/>
 </svg>`);

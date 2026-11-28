@@ -59,8 +59,8 @@ export const brands = {
     "socialAlt": "iWatch — branded app preview",
     "action": {
       "class": "pill",
-      "href": "https://testflight.apple.com/join/r6MFxreq",
-      "label": "Join the beta"
+      "href": "https://apps.apple.com/us/app/iwatch-movies-shows/id6751505472",
+      "label": "App Store"
     }
   },
   "reeve": {

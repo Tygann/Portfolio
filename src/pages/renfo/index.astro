@@ -1,5 +1,6 @@
 ---
 import SiteLayout from "../../layouts/SiteLayout.astro";
+import AppStoreBadge from "../../components/AppStoreBadge.astro";
 import Device from "../../components/Device.astro";
 const page = {
   "brand": "renfo",
@@ -19,10 +20,10 @@ const page = {
           <h1>Your next<br>faire awaits.</h1>
           <p class="lede">Discover renaissance festivals around the world. Check dates, explore the map, and save your favorites.</p>
           <div class="actions">
-            <a class="store-badge" href="https://apps.apple.com/us/app/renfo/id6502414968?itscg=30200&amp;itsct=apps_box_badge&amp;mttnsubad=6502414968"><picture><source media="(prefers-color-scheme: dark)" srcset="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/white/en-us?releaseDate=1727308800"><img width="120" height="40" decoding="async" src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us?releaseDate=1727308800" alt="Download on the App Store"></picture></a>
+            <AppStoreBadge href={"https://apps.apple.com/us/app/renfo/id6502414968?itscg=30200&itsct=apps_box_badge&mttnsubad=6502414968"} />
             <a class="link" href="https://web.renfo.app/">Open web app<span class="link-chevron" aria-hidden="true"></span></a>
           </div>
-          <p class="meta">Available for iPhone and on the web.</p>
+          <p class="meta">Requires iOS or iPadOS 26.0 or later. Also available on the web.</p>
         </div>
         <Device light="/renfo/screens/festival-map-light.webp" dark="/renfo/screens/festival-map-dark.webp" alt="Renfo’s map of North America with a crown pin on every renaissance festival, and the Festivals sheet below" hero />
       </section>

@@ -1,5 +1,6 @@
 ---
 import SiteLayout from "../../layouts/SiteLayout.astro";
+import AppStoreBadge from "../../components/AppStoreBadge.astro";
 import Device from "../../components/Device.astro";
 import { brands } from "../../data/brands.js";
 
@@ -10,7 +11,8 @@ const page = {
   "description": "Homestead brings Home Assistant to iPhone and iPad with native controls, flexible dashboards, widgets, and sensor history.",
   "canonical": "https://homesteadcontrol.com/",
   "bodyClass": "theme-homestead app-site",
-  "documentPage": false
+  "documentPage": false,
+  "appStoreId": "app-id=6771905390"
 };
 ---
 <SiteLayout {...page}>
@@ -21,14 +23,9 @@ const page = {
           <h1>Your home,<br>truly native.</h1>
           <p class="lede">Control your Home Assistant home on iPhone and iPad. Your devices, dashboards, and history. All close at hand.</p>
           <div class="actions">
-            <a class="store-badge" href={appStoreURL}>
-              <picture>
-                <source media="(prefers-color-scheme: dark)" srcset="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/white/en-us">
-                <img width="120" height="40" decoding="async" src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us" alt="Download on the App Store">
-              </picture>
-            </a>
+            <AppStoreBadge href={appStoreURL} />
           </div>
-          <p class="meta">Available for iPhone and iPad.<br>Requires an existing Home Assistant installation.</p>
+          <p class="meta">Requires iOS or iPadOS 26.5 or later and an existing Home Assistant installation.</p>
         </div>
         <Device light="/homestead/screens/welcome-light.webp" dark="/homestead/screens/welcome-dark.webp" alt="Homestead welcome screen" hero />
       </section>

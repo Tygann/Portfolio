@@ -44,10 +44,9 @@ Real-device Safari and VoiceOver checks still require an iPhone or Mac.
 The build creates 360px and 720px WebP delivery variants in `dist/` from the
 unchanged screenshots in `public/`. Generated variants are not checked into Git.
 
-Allow package and browser downloads during setup. Renfo's official App Store badge
-is served from `toolbox.marketingtools.apple.com`; allow that host for visual previews.
-The checks deliberately validate local image assets, without treating external-service
-availability as a repository failure.
+Allow package and browser downloads during setup. The official App Store badge artwork
+is served from `public/icons/` for all three app sites. The checks validate local image
+assets without relying on external-service availability.
 
 GitHub authentication must be configured in the cloud environment; a local Git login
 does not supply it. No production credentials are needed for the preview and checks.

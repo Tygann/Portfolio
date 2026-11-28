@@ -1,5 +1,6 @@
 ---
 import SiteLayout from "../../layouts/SiteLayout.astro";
+import AppStoreBadge from "../../components/AppStoreBadge.astro";
 import Device from "../../components/Device.astro";
 import { brands } from "../../data/brands.js";
 
@@ -10,7 +11,8 @@ const page = {
   "description": "Keep the movies and TV shows you’re watching, finished, and planning to watch in one place with iWatch for iPhone and iPad.",
   "canonical": "https://tylerkeegan.com/iwatch/",
   "bodyClass": "theme-iwatch app-site",
-  "documentPage": false
+  "documentPage": false,
+  "appStoreId": "app-id=6751505472"
 };
 ---
 <SiteLayout {...page}>
@@ -21,14 +23,9 @@ const page = {
           <h1>Every show.<br>One list.</h1>
           <p class="lede">iWatch tracks the movies and TV shows you’re watching, the ones you’ve finished, and the ones you keep meaning to start.</p>
           <div class="actions">
-            <a class="store-badge" href={appStoreURL}>
-              <picture>
-                <source media="(prefers-color-scheme: dark)" srcset="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/white/en-us">
-                <img width="120" height="40" decoding="async" src="https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/en-us" alt="Download on the App Store">
-              </picture>
-            </a>
+            <AppStoreBadge href={appStoreURL} />
           </div>
-          <p class="meta">Available for iPhone and iPad.</p>
+          <p class="meta">Requires iOS or iPadOS 26.0 or later.</p>
         </div>
         <Device light="/iwatch/screens/shows-light.webp" dark="/iwatch/screens/shows-dark.webp" alt="iWatch Shows screen with Continue Watching and Coming Up" hero />
       </section>

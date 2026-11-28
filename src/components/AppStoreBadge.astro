@@ -1,0 +1,9 @@
+---
+const { href } = Astro.props;
+---
+<a class="store-badge" href={href}>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="/icons/app-store-badge-white.svg">
+    <img width="120" height="40" decoding="async" src="/icons/app-store-badge-black.svg" alt="Download on the App Store">
+  </picture>
+</a>

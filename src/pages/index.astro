@@ -82,6 +82,10 @@ const page = {
         <p>I build apps that feel right at home on iPhone and iPad, with familiar interactions, thoughtful details, and a personal point of view.</p>
         <p>My independent apps grow out of the things I enjoy. As Design Lead at Peach Byte Labs, I lead product design and collaborate on development for Reeve Money and DishFork.</p>
       </div>
+      <figure class="about-quote">
+        <blockquote>“Without updates… we’re obsolete.”</blockquote>
+        <figcaption>— E.D.I.T.H.</figcaption>
+      </figure>
       <nav class="actions professional-links" aria-label="Professional background">
         <a class="professional-pill" href="/assets/tyler-keegan-resume.pdf" aria-label="Resume (PDF)">
           <span class="resume-label">Resume</span><span class="file-label" aria-hidden="true">PDF</span>
@@ -102,3 +106,20 @@ const page = {
       </div>
     </section>
 </SiteLayout>
+
+<style>
+  .about-quote {
+    margin-block-start: var(--space-4);
+    color: var(--text-2);
+  }
+
+  .about-quote blockquote {
+    font-size: clamp(1.1875rem, 2.2vw, 1.375rem);
+    text-wrap: balance;
+  }
+
+  .about-quote figcaption {
+    margin-block-start: 0.5rem;
+    font-size: 0.875rem;
+  }
+</style>

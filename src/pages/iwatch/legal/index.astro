@@ -38,14 +38,43 @@ const page = {
       <p class="meta">Third-party credits</p>
     </section>
   </div>
-  <article class="document-copy" aria-label="Third-party credits">
-    <h2>
-      <a href="https://www.themoviedb.org/"><img src="/iwatch/tmdb.png" width="80" height="34" alt="The Movie Database (TMDB)"></a>
-    </h2>
-    <p>iWatch uses TMDB for movie and TV information and artwork. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
-    <h2>
-      <a href="https://trakt.tv/"><img src="/iwatch/trakt.svg" width="36" height="36" alt="Trakt"></a>
-    </h2>
-    <p>iWatch offers optional watchlist and viewing history sync through Trakt. iWatch uses Trakt but is not endorsed or certified by Trakt.</p>
+  <article class="document-copy credits" aria-label="Third-party credits">
+    <div>
+      <h2>
+        <a href="https://www.themoviedb.org/"><img src="/iwatch/tmdb.png" width="80" height="34" alt="The Movie Database (TMDB)"></a>
+      </h2>
+      <p>iWatch uses TMDB for movie and TV information and artwork. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+    </div>
+    <div>
+      <h2>
+        <a href="https://trakt.tv/"><img src="/iwatch/trakt.svg" width="36" height="36" alt="Trakt"></a>
+      </h2>
+      <p>iWatch offers optional watchlist and viewing history sync through Trakt. iWatch uses Trakt but is not endorsed or certified by Trakt.</p>
+    </div>
   </article>
 </SiteLayout>
+
+<style>
+  .credits {
+    display: grid;
+    gap: 2rem;
+  }
+
+  .credits h2 {
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    margin-top: 0;
+  }
+
+  .credits h2 img {
+    display: block;
+  }
+
+  @media (min-width: 44rem) {
+    .credits {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 2.5rem;
+    }
+  }
+</style>

@@ -25,6 +25,11 @@ export const brands = {
     "siteName": "Renfo",
     "socialImage": "https://renfo.app/social/renfo-v2.png",
     "socialAlt": "Renfo app icon and the line “Your next faire awaits.” above gold crown pins joined by a dotted route",
+    "footer": {
+      "support": "https://renfo.app/support",
+      "privacy": "https://renfo.app/privacy",
+      "beta": "https://testflight.apple.com/join/WnvOF5Jg"
+    },
     "action": {
       "class": "pill",
       "href": "https://apps.apple.com/us/app/renfo/id6502414968",
@@ -41,6 +46,10 @@ export const brands = {
     "siteName": "Homestead",
     "socialImage": "https://homesteadcontrol.com/social/homestead-v2.png",
     "socialAlt": "Homestead app icon and the line “Your home, truly native.” above a row of home control tiles, with a glowing amber light switched on in the middle",
+    "footer": {
+      "legal": "https://tylerkeegan.com/homestead/legal/",
+      "beta": "https://testflight.apple.com/join/WU5kETTE"
+    },
     "action": {
       "class": "pill",
       "href": "https://apps.apple.com/us/app/homestead-home-assistant/id6771905390",
@@ -57,6 +66,10 @@ export const brands = {
     "siteName": "Tyler Keegan",
     "socialImage": "https://tylerkeegan.com/social/iwatch.png",
     "socialAlt": "iWatch — branded app preview",
+    "footer": {
+      "portfolio": "/",
+      "beta": "https://testflight.apple.com/join/r6MFxreq"
+    },
     "action": {
       "class": "pill",
       "href": "https://apps.apple.com/us/app/iwatch-movies-shows/id6751505472",

@@ -1,10 +1,22 @@
 ---
-const { className, links, separators = false, portfolio = false } = Astro.props;
+const { brand, portfolio } = Astro.props;
+const footer = brand.footer;
+const currentPath = Astro.url.pathname.replace(/\/$/, '');
+const documentLinks = [
+  ['support', 'Support'],
+  ['privacy', 'Privacy'],
+  ['legal', 'Legal'],
+];
 ---
-<footer class={className}>
+<footer class:list={['footer', { 'app-footer': !portfolio }]}>
   <p>© <span class="year">{new Date().getFullYear()}</span> Tyler Keegan</p>
   {portfolio ? <a href="mailto:Tyler@Keegan.me">Tyler@Keegan.me</a> :
-    <nav aria-label="Footer">{links.map(({ label, ...attributes }, index) => <>
-      {separators && index > 0 && ' · '}<a {...attributes}>{label}</a>
-    </>)}</nav>}
+    <nav aria-label="Footer">
+      {documentLinks.map(([slug, label]) => {
+        const path = brand.home + slug;
+        return <a href={footer[slug] ?? path + '/'} aria-current={currentPath === path ? 'page' : undefined}>{label}</a>;
+      })}
+      <a href={footer.portfolio ?? 'https://tylerkeegan.com/'}>Portfolio</a>
+      <a href={footer.beta}>Join the beta</a>
+    </nav>}
 </footer>

@@ -76,11 +76,15 @@ test('branded Workers serve the assets referenced by generated landing pages', a
 });
 
 
-test('iWatch callback association is restricted to the app and OAuth path', async () => {
+test('iWatch callback association is restricted to the app, OAuth and Friends paths', async () => {
   const association = JSON.parse(await readFile(resolve(root, '.well-known/apple-app-site-association'), 'utf8'));
   assert.deepEqual(association.webcredentials.apps, ['XKQ424HQ33.com.tyler.iWatch']);
   assert.deepEqual(association.applinks.details[0].appIDs, ['XKQ424HQ33.com.tyler.iWatch']);
-  assert.deepEqual(association.applinks.details[0].components, [{'/': '/iwatch/oauth/trakt'}, {'/': '/iwatch/oauth/trakt/'}]);
+  assert.deepEqual(association.applinks.details[0].components, [
+    {'/': '/iwatch/oauth/trakt'}, {'/': '/iwatch/oauth/trakt/'},
+    {'/': '/iwatch/friends/invite/' + '?'.repeat(32)},
+    {'/': '/iwatch/friends/card/' + '?'.repeat(32)},
+  ]);
   const html = await readFile(resolve(root, 'iwatch/oauth/trakt/index.html'), 'utf8');
   assert.ok(html.includes('noindex, nofollow'));
   assert.ok(html.includes('no-referrer'));

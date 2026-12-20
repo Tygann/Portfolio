@@ -6,7 +6,7 @@
     "build": "astro build && node scripts/build-screenshots.mjs && node scripts/build-touch-icons.mjs",
     "preview": "npm run build && node scripts/preview.mjs",
     "preview:social": "npm run build && node scripts/preview.mjs --social",
-    "check:routing": "node --test cloudflare/renfo-site/worker.test.mjs cloudflare/homestead-site/worker.test.mjs",
+    "check:routing": "node --test cloudflare/renfo-site/worker.test.mjs cloudflare/homestead-site/worker.test.mjs tests/iwatch-friends-links.test.mjs",
     "check:build": "node --test tests/build.test.mjs",
     "check:metadata": "python scripts/check-search.py",
     "check:visual": "playwright test",

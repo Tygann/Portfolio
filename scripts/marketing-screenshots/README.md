@@ -44,3 +44,30 @@ PYTHONPATH=. uv run --offline --with-requirements requirements.txt python -B \
 ```
 
 Review the resulting private output before choosing anything to publish. App Store uploads and website asset promotion are separate actions, not options on this command.
+
+## Versioned private fixture transport
+
+For native cloud capture, the approved app fixture archives live in a private
+R2 bucket, `marketing-fixtures`. Homestead's fictional fixture is bundled
+with its test code and does not require object storage. The iWatch and Renfo
+capture-only workflows get a bucket-only, redacted reader credential and an
+explicit SHA-256 pin. They fetch `approved/<app>/<sha256>.<extension>` and
+reject a changed digest, archive layout, or unexpected host. Re-running an
+approved batch does not require a new token or a presigned URL.
+
+The separate writer command uploads only a previously validated fixture
+archive. In an approved secure automation context, provide the bucket-only
+writer as `MARKETING_R2_WRITER_ACCESS_KEY_ID` and
+`MARKETING_R2_WRITER_SECRET_ACCESS_KEY`, never in arguments, source control
+or logs. The uploader checks the pinned digest before sending and verifies the
+downloaded result after writing:
+
+```sh
+python3 fixture_transport.py renfo /private/path/fixture.zip <approved-sha256>
+```
+
+A new fixture is a new digest and key; update the Apple workflow pin only
+after its read-back matches. Keep active approved objects; any temporary
+batch objects should use a separate prefix before applying an expiry rule.
+No writer credential is needed on Apple or in a public site build. This
+command is separate from rendering and never publishes.

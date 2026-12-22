@@ -52,7 +52,7 @@ class ProofTests(unittest.TestCase):
   normalized=ProofWorkflowClient(c).req('GET',PROOF_WORKFLOW_PATH)
   self.assertEqual(normalized,self.workflow_response())
  def test_proof_relation_repair_rejects_changed_or_unverified_data(self):
-  for defect in ('name','timestamp','id','conflict','missing','duplicate','wrong-name','wrong-build','wrong-type','explicit-null','initial-null'):
+  for defect in ('name','timestamp','id','conflict','missing','duplicate','wrong-name','wrong-build','wrong-type','explicit-null-no-included','initial-null-conflict','opaque-conflict'):
    current=self.workflow_response();del current['data']['relationships']['macOsVersion'];explicit=self.workflow_response()
    if defect=='name':explicit['data']['attributes']['name']='Other'
    if defect=='timestamp':explicit['data']['attributes']['lastModifiedDate']='changed'
@@ -64,11 +64,38 @@ class ProofTests(unittest.TestCase):
    if defect=='wrong-name':explicit['included'][-1]['attributes']['name']='Other macOS'
    if defect=='wrong-build':explicit['included'][-1]['attributes']['version']='wrong'
    if defect=='wrong-type':explicit['data']['relationships']['macOsVersion']=link('ciProducts',RUN)
-   if defect=='explicit-null':explicit['data']['relationships']['macOsVersion']={'data':None}
-   if defect=='initial-null':current['data']['relationships']['macOsVersion']={'data':None}
+   if defect=='explicit-null-no-included':
+    explicit['data']['relationships']['macOsVersion']={'data':None};explicit['included']=explicit['included'][:-1]
+   if defect=='initial-null-conflict':
+    current['data']['relationships']['macOsVersion']={'data':None};explicit['included'][-1]['attributes']['version']='other'
+   if defect=='opaque-conflict':
+    current['data']['relationships']['macOsVersion']=link('ciMacOsVersions','26C62');current['included']=current['included'][:-1];explicit['included'][-1]['id']='26C63';explicit['data']['relationships']['macOsVersion']=link('ciMacOsVersions','26C63')
    c=Mock();c.req.side_effect=[current,explicit]
    with self.subTest(defect=defect),self.assertRaises(ValueError):ProofWorkflowClient(c).req('GET',PROOF_WORKFLOW_PATH)
    self.assertTrue(all(x.args[0]=='GET' for x in c.req.call_args_list))
+ def test_macos_opaque_id_allowed_only_with_exact_authoritative_version(self):
+  for opaque in ('26C62','macOS27.3:26C62'):
+   current=self.workflow_response()
+   current['data']['relationships']['macOsVersion']=link('ciMacOsVersions',opaque)
+   current['included'][-1]['id']=opaque
+   c=Mock();c.req.return_value=current
+   self.assertEqual(relation(ProofWorkflowClient(c).req('GET',PROOF_WORKFLOW_PATH)['data'],'macOsVersion'),opaque)
+   c.req.assert_called_once_with('GET',PROOF_WORKFLOW_PATH)
+   current['included'][-1]['attributes']['version']='26C63'
+   with self.assertRaises(ValueError):ProofWorkflowClient(c).req('GET',PROOF_WORKFLOW_PATH)
+ def test_missing_or_unusable_macos_link_requeries_same_exact_workflow(self):
+  for unavailable in ({'data':None},{'data':{}},{'data':{'type':'ciMacOsVersions'}},{'data':{'type':'ciMacOsVersions','id':0}},None):
+   current=self.workflow_response();current['data']['relationships']['macOsVersion']=unavailable
+   current['included']=current['included'][:-1]
+   explicit=self.workflow_response();explicit['data']['relationships']['macOsVersion']={'data':None}
+   explicit['included'][-1]['id']='26C62'
+   c=Mock();c.req.side_effect=[current,explicit]
+   out=ProofWorkflowClient(c).req('GET',PROOF_WORKFLOW_PATH)
+   self.assertEqual(relation(out['data'],'macOsVersion'),'26C62')
+   self.assertEqual([x.args[:2] for x in c.req.call_args_list],[('GET',PROOF_WORKFLOW_PATH),('GET',PROOF_WORKFLOW_EXPLICIT_PATH)])
+  current=self.workflow_response();current['included']=current['included'][:-1]
+  c=Mock();c.req.side_effect=[current,self.workflow_response()]
+  self.assertEqual(ProofWorkflowClient(c).req('GET',PROOF_WORKFLOW_PATH),self.workflow_response())
  def test_proof_adapter_leaves_regular_client_and_unrelated_reads_untouched(self):
   c=Mock();c.req.return_value={'data':{'id':REF}}
   self.assertEqual(ProofWorkflowClient(c).req('GET','/v1/ciBuildRuns/'+REF),{'data':{'id':REF}})

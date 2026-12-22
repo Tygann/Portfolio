@@ -10,6 +10,8 @@ import {readFileSync} from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
 const id='a'.repeat(64), digest='b'.repeat(64);
+function luminance(rgb){const v=rgb.match(/[\d.]+/g).slice(0,3).map(Number).map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return v[0]*.2126+v[1]*.7152+v[2]*.0722}
+async function assertBadge(locator,variant){assert.ok((await locator.getAttribute('class')).split(/\s+/).includes('status-'+variant));const {fg,bg}=await locator.evaluate(el=>({fg:getComputedStyle(el).color,bg:getComputedStyle(el).backgroundColor}));const a=luminance(fg),b=luminance(bg);assert.ok((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,'status text contrast: '+fg+' on '+bg)}
 function fixture(app,comparisonBytes) {
  const files=[];for(const [k,n] of [['comparison',2],['website-responsive',30],['website-replacement',app==='renfo'?8:10],['zip',4]])for(let i=1;i<=n;i++)files.push({path:k==='comparison'?(i===1?'App-Store-Comparison.jpg':'Website-Comparison.jpg'):k+'-'+i+(k==='zip'?'.zip':'.webp'),sha256:digest,bytes:k==='comparison'?comparisonBytes:3,kind:k});
  for(const gallery of ['iphone','duo','ipad'])for(let i=1;i<=5;i++)files.push({path:gallery+'/'+i+'.png',sha256:digest,bytes:3,kind:'store',order:i,gallery});
@@ -44,8 +46,17 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  await iwImages.evaluateAll(imgs=>Promise.all(imgs.map(img=>{img.loading='eager';return img.decode()})));
  const exactImages=await iwImages.evaluateAll(imgs=>imgs.map(img=>new URL(img.src).pathname)),counts=exactImages.map(u=>assetRequests.get(u));
  await page.evaluate(()=>{window.__studioNavigationMarker='one-document'});
+ // Hold a known filter's metadata refresh and assert no in-flow status causes a layout jump.
+ let releaseKnown,doneKnown;const knownGate=new Promise(resolve=>{releaseKnown=resolve}),knownDone=new Promise(resolve=>{doneKnown=resolve});
+ await page.route('**/api/batches/iwatch',async route=>{await knownGate;try{await route.continue()}finally{doneKnown()}});
  await page.getByRole('link',{name:'iWatch',exact:true}).click();await page.waitForURL(rootUrl+'/iwatch');
+ await page.locator('#batches[aria-busy=true]>.card').first().waitFor();
+ assert.equal(await page.locator('#loadingState').textContent(),'');assert.equal(await page.locator('#loadingState').evaluate(e=>getComputedStyle(e).display),'none');
+ const topDuring=(await page.locator('#batches>.card').first().boundingBox()).y;
+ releaseKnown();await knownDone;await page.unroute('**/api/batches/iwatch');
  await page.locator('#batches[aria-busy=false]').waitFor();await page.locator('article.card figure img').evaluateAll(imgs=>Promise.all(imgs.map(i=>i.decode())));
+ const topAfter=(await page.locator('#batches>.card').first().boundingBox()).y;
+ assert.ok(Math.abs(topAfter-topDuring)<=1,'loaded gallery must remain at same vertical position during refresh');
  assert.equal(await page.evaluate(()=>window.__studioNavigationMarker),'one-document');
  assert.deepEqual(exactImages.map(u=>assetRequests.get(u)),counts);
  await page.goBack();await page.waitForURL(rootUrl+'/');await page.locator('#batches[aria-busy=false]').waitFor();
@@ -66,13 +77,17 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  assert.equal(approvalPosts.length,1);assert.equal(approvalPosts[0].app,'iwatch');assert.equal(approvalPosts[0].action,'approve');assert.equal(approvalPosts[0].batchId,expectedId);const expectedManifest=map.get('studio/batches/iwatch/'+expectedId+'/manifest.json');const exactManifestSha=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(expectedManifest))).toString('hex');assert.equal(approvalPosts[0].manifestSha256,exactManifestSha);
  await page.unroute('**/api/requests');
  const timestamps=await page.locator('#batches>.card[data-batch-timestamp]').evaluateAll(cards=>cards.map(c=>Date.parse(c.dataset.batchTimestamp)));assert.deepEqual(timestamps,[...timestamps].sort((a,b)=>b-a));
- assert.equal(await page.locator('link[rel=icon]').getAttribute('href'),'/icons/me.png');
+ assert.equal(await page.locator('link[rel=icon]').getAttribute('href'),'/favicon.svg');assert.equal(await page.locator('.brand img').getAttribute('src'),'/icons/me.png');const favicon=await page.request.get(rootUrl+'/favicon.svg');assert.equal(favicon.status(),200);assert.match(favicon.headers()['content-type'],/^image\/svg\+xml/);
  const delayed='**/api/batches/homestead';
  let release,finished;const gate=new Promise(resolve=>{release=resolve}),handled=new Promise(resolve=>{finished=resolve});await page.route(delayed,async route=>{await gate;try{await route.continue()}finally{finished()}});
  await page.getByRole('link',{name:'Homestead',exact:true}).click();await page.waitForURL(rootUrl+'/homestead');
  await page.getByRole('link',{name:'Renfo',exact:true}).click();await page.waitForURL(rootUrl+'/renfo');
  await page.locator('#batches[aria-busy=false]').waitFor();release();await handled;await page.unroute(delayed);
  assert.equal(await page.locator('article.card .row h2').first().innerText(),'Renfo');
+ await page.route('**/api/batches/homestead',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Studio operation failed'})}));
+ await page.getByRole('link',{name:'Homestead',exact:true}).click();await page.locator('#batches[aria-busy=false]').waitFor();
+ assert.equal(await page.locator('article.card .row h2').first().innerText(),'Homestead');assert.match(await page.locator('#status').innerText(),/Could not refresh batches/);
+ await page.unroute('**/api/batches/homestead');
  await page.getByRole('link',{name:'All',exact:true}).click();await page.locator('#batches[aria-busy=false]').waitFor();
 
  assert.equal(await page.getByRole('heading',{name:'Batches'}).count(),1);assert.equal(await page.locator('h1.sr-only').count(),1);assert.equal(await page.locator('.intro #apps').count(),1);assert.equal(await page.locator('.intro .title-tools').count(),1);assert.ok((await page.locator('#moreButton').boundingBox()).x<(await page.locator('#capture').boundingBox()).x);
@@ -94,6 +109,7 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  assert.equal(await workflows.getByText('Capturing',{exact:true}).count(),1);
  assert.equal(await workflows.getByText('Batch Created',{exact:true}).count(),1);
  assert.equal(await workflows.getByText('Not Started',{exact:true}).count(),1);
+ await assertBadge(workflows.getByText('Capturing',{exact:true}),'progress');await assertBadge(workflows.getByText('Batch Created',{exact:true}),'success');await assertBadge(workflows.getByText('Not Started',{exact:true}),'neutral');
  assert.equal(await workflows.getByRole('button',{name:'Verify Workflow'}).count(),0);
  assert.equal(await workflows.getByText('Tracks new batches and delivery requests. Viewing status does not start a workflow.',{exact:true}).count(),1);
  assert.equal([...map.keys()].filter(k=>k.startsWith('studio/requests/')).length,requestsBefore);
@@ -125,15 +141,20 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  assert.equal(await iwIncoming.locator('.row h2').innerText(),'iWatch');
  assert.equal(await iwIncoming.locator('.row img').getAttribute('src'),await iw.locator('.row img').getAttribute('src'));
  assert.equal(await iwIncoming.locator('.row time').count(),1);
- assert.equal(await iwIncoming.locator('.incoming-description').getByText('New Batch',{exact:true}).count(),1);
+ assert.equal(await iwIncoming.locator('.incoming-description').getByText('New Batch',{exact:true}).count(),0);assert.equal(await iwIncoming.locator('.incoming-description p').count(),1);
  assert.equal(await iwIncoming.locator('.row .badge').count(),1);
  assert.ok(await page.locator('.card[data-app=iwatch]').first().evaluate(e=>e.classList.contains('incoming-batch')));
  assert.equal(await iw.locator('.row .badge').count(),1);
- assert.equal(await iwIncoming.getByText('Cloud capture was not enabled when this batch was requested.',{exact:true}).count(),1);
+ assert.equal(await iwIncoming.getByText('Cloud capture was not enabled for this request.',{exact:true}).count(),1);
  assert.equal(await renIncoming.locator('.badge').innerText(),'Capturing');
+ for(const scheme of ['light','dark']){await page.emulateMedia({colorScheme:scheme});await assertBadge(iw.locator('.row .badge'),'warning');await assertBadge(iwIncoming.locator('.row .badge'),'neutral');await assertBadge(renIncoming.locator('.row .badge'),'progress')}await page.emulateMedia({colorScheme:'light'});
  assert.equal(await renIncoming.locator('.row h2').innerText(),'Renfo');
- assert.equal(await renIncoming.getByText('The workflow is running. Images will appear once the batch is verified.',{exact:true}).count(),1);
- await iwIncoming.getByRole('button',{name:'View Workflow Status'}).click();
+ assert.equal(await renIncoming.locator('.badge').evaluate(e=>getComputedStyle(e,'::before').animationName),'status-spin');
+ assert.equal(await iwIncoming.locator('.badge').evaluate(e=>getComputedStyle(e,'::before').animationName),'none');
+ await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await renIncoming.locator('.badge').evaluate(e=>getComputedStyle(e,'::before').animationName),'none');await page.emulateMedia({reducedMotion:'no-preference'});
+ assert.equal(await iwIncoming.locator('.incoming-description button').innerText(),'Details');
+ assert.equal(await renIncoming.getByText('The workflow is running. Images appear once verified.',{exact:true}).count(),1);
+ await iwIncoming.getByRole('button',{name:'Details for iWatch New Batch'}).click();
  await workflows.getByRole('heading',{name:'iWatch'}).waitFor();assert.equal(await workflows.getByRole('heading',{name:'Renfo'}).count(),0);await workflows.getByRole('button',{name:'Close'}).click();
  assert.equal(await page.locator('.incoming-batch').count(),2);
  assert.equal(await page.locator('figure figcaption').count(),completedCount*2);
@@ -143,8 +164,9 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  assert.notEqual(await page.locator('figure a').nth(0).getAttribute('href'),await page.locator('figure a').nth(1).getAttribute('href'));
  await page.route('**/api/requests',async route=>{if(route.request().method()!=='GET')return route.continue();return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({requests:[{app:'iwatch',action:'capture',requestId:'fake',requestedAt:'2026-12-22T09:00:00Z',status:'needs-review',githubConclusion:'cancelled',runId:'123',retryAllowed:false}]})})});
  await page.reload();await page.getByText('Interrupted',{exact:true}).first().waitFor();
- const stopped=page.locator('.incoming-batch');assert.equal(await stopped.getByText('The workflow was canceled before a reviewable batch was confirmed.',{exact:true}).count(),1);
- assert.equal(await stopped.getByRole('button',{name:'View Workflow Status'}).count(),1);
+ const stopped=page.locator('.incoming-batch');assert.equal(await stopped.getByText('The workflow was canceled before a batch was verified.',{exact:true}).count(),1);
+ assert.equal(await stopped.getByRole('button',{name:'Details for iWatch New Batch'}).count(),1);
+ for(const scheme of ['light','dark']){await page.emulateMedia({colorScheme:scheme});await assertBadge(stopped.locator('.row .badge'),'danger')}await page.emulateMedia({colorScheme:'light'});
  assert.equal(await stopped.getByText('Screenshots captured',{exact:false}).count(),0);
  await page.unroute('**/api/requests');await page.reload();await page.locator('.incoming-batch').first().waitFor();
  await page.getByRole('link',{name:'iWatch',exact:true}).click();
@@ -165,7 +187,7 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  assert.equal(await page.getByRole('link',{name:'All',exact:true}).getAttribute('aria-current'),'page');
  assert.equal(await page.locator('#capture').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(52, 95, 145)');
  assert.equal(await page.locator('#moreButton').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)');
- assert.equal(await page.locator('#apps a img').count(),3);await page.locator('#apps a img').evaluateAll(imgs=>Promise.all(imgs.map(im=>im.decode())));assert.equal(await page.getByRole('link',{name:'All',exact:true}).locator('img').count(),0);if(process.env.STUDIO_VISUAL_OUTPUT){await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/light-desktop.png',fullPage:true});}await page.getByRole('link',{name:'Homestead',exact:true}).click();await page.getByRole('button',{name:'Approve Batch'}).waitFor();await page.waitForFunction(()=>getComputedStyle(document.querySelector('#apps a[data-app=homestead]')).backgroundColor==='rgb(21, 96, 200)');assert.equal(await page.getByRole('button',{name:'Publish Website'}).isDisabled(),true);await page.getByRole('button',{name:'Approve Batch'}).click();await page.getByRole('button',{name:'Publish Website'}).click();await page.locator('article.card .activity').getByText('Action Disabled',{exact:true}).waitFor();
+ assert.equal(await page.locator('#apps a img').count(),3);await page.locator('#apps a img').evaluateAll(imgs=>Promise.all(imgs.map(im=>im.decode())));assert.equal(await page.getByRole('link',{name:'All',exact:true}).locator('img').count(),0);if(process.env.STUDIO_VISUAL_OUTPUT){await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/light-desktop.png',fullPage:true});}await page.getByRole('link',{name:'Homestead',exact:true}).click();await page.getByRole('button',{name:'Approve Batch'}).waitFor();await page.waitForFunction(()=>getComputedStyle(document.querySelector('#apps a[data-app=homestead]')).backgroundColor==='rgb(21, 96, 200)');assert.equal(await page.getByRole('button',{name:'Publish Website'}).isDisabled(),true);await page.getByRole('button',{name:'Approve Batch'}).click();await page.locator('article.card .row .status-success').waitFor();for(const scheme of ['light','dark']){await page.emulateMedia({colorScheme:scheme});await assertBadge(page.locator('article.card .row .badge'),'success')}await page.emulateMedia({colorScheme:'light'});await page.getByRole('button',{name:'Publish Website'}).click();await page.locator('article.card .activity').getByText('Action Disabled',{exact:true}).waitFor();
  assert.equal([...map.keys()].filter(k=>k.startsWith('studio/requests/')).length,4);assert.match(await page.locator('#status').innerText(),/disabled/);
  await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);assert.deepEqual(errors,[]);
  // Mock an explicitly configured capture-ready page only. Every POST is intercepted before the Worker can see it.
@@ -189,11 +211,11 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  await workflows.getByRole('button',{name:'Verify Workflow'}).click();
  await workflows.getByText('Connection Check',{exact:true}).waitFor();
  assert.equal(smokePosts,1);assert.equal(await workflows.getByText('Verification 99',{exact:true}).count(),0);
- await workflows.getByRole('button',{name:'Refresh Verification'}).click();await workflows.getByText('Verified',{exact:true}).waitFor();
+ await workflows.getByRole('button',{name:'Refresh Verification'}).click();await workflows.getByText('Verified',{exact:true}).waitFor();await assertBadge(workflows.getByText('Verified',{exact:true}),'success');
  assert.equal([...map.keys()].filter(k=>k.startsWith('studio/smoke/')).length,0);
  await workflows.getByRole('button',{name:'Close'}).click();
  if(process.env.STUDIO_VISUAL_OUTPUT){await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/light-mobile.png',fullPage:true});await page.emulateMedia({colorScheme:'dark'});await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/dark-mobile.png',fullPage:true});await page.setViewportSize({width:1280,height:800});await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/dark-desktop.png',fullPage:true});}
- const deep=await browser.newPage({viewport:{width:390,height:844}});await deep.goto(rootUrl+'/renfo');await deep.locator('#batches[aria-busy=false]').waitFor();assert.equal(await deep.locator('article.card .row h2').first().innerText(),'Renfo');assert.equal(await deep.getByRole('link',{name:'Renfo',exact:true}).getAttribute('aria-current'),'page');await deep.close();
+ const deep=await browser.newPage({viewport:{width:390,height:844}});let releaseFirst;const firstGate=new Promise(resolve=>{releaseFirst=resolve});await deep.route('**/api/batches/renfo',async route=>{await firstGate;return route.continue()});await deep.goto(rootUrl+'/renfo');await deep.locator('#loadingState').waitFor();assert.equal(await deep.locator('#loadingState').textContent(),'Loading batches…');releaseFirst();await deep.locator('#batches[aria-busy=false]').waitFor();assert.equal(await deep.locator('article.card .row h2').first().innerText(),'Renfo');assert.equal(await deep.getByRole('link',{name:'Renfo',exact:true}).getAttribute('aria-current'),'page');await deep.close();
  await page.route('**/api/batches/iwatch',route=>route.fulfill({status:401,contentType:'application/json',body:JSON.stringify({error:'Authentication required'})}));
  await page.getByRole('link',{name:'iWatch',exact:true}).click();await page.getByText('Your Studio session has expired.',{exact:true}).waitFor();
  assert.equal(await page.locator('article.card').count(),0);assert.equal(await page.locator('img[src*="/api/assets/"]').count(),0);

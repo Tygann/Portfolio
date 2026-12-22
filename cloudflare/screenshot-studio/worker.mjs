@@ -95,6 +95,9 @@ export default {async fetch(request,env,ctx){
   if(path==='/'||APPS.some(a=>path==='/'+a))return reply(page.replace('<!-- studio-diagnostic -->',smokeReady(env)?smokeControl:'').replace('data-capture-ready="false"','data-capture-ready="'+(env.STUDIO_DISPATCH_ENABLED==='true'&&dispatchConfigured(env)&&actionEnabled(env,'capture'))+'"'),200,'text/html; charset=utf-8');
   if(path==='/client.js')return reply(client,200,'text/javascript; charset=utf-8');
   if(path==='/style.css')return reply(styles,200,'text/css; charset=utf-8');
+  // Generic Studio mark; served only after the existing owner-session check.
+  if(path==='/favicon.svg')return reply('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#345F91"/><rect x="6.5" y="6.5" width="19" height="19" rx="3" fill="none" stroke="#fff" stroke-width="2.4"/><circle cx="20" cy="12" r="2" fill="#fff"/><path d="M10 21l5-6 3 3.5 2-2 3 4.5H10Z" fill="#fff"/></svg>',200,'image/svg+xml; charset=utf-8');
+
   const icon=path.match(/^\/icons\/(iwatch|homestead|renfo|me)\.png$/);
   if(icon)return reply(await resolveStudioIcon(icon[1]),200,'image/png');
   let smoke=path.match(/^\/api\/smoke\/([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/);

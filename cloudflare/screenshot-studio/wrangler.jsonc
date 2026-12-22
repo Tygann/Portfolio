@@ -2,6 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
   "name": "portfolio-screenshot-studio",
   "main": "worker.mjs",
+  "build": { "command": "npm run icons:studio", "cwd": "../.." },
   "compatibility_date": "2026-12-22",
   "workers_dev": false,
   "preview_urls": false,

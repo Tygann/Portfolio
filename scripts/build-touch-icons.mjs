@@ -24,7 +24,7 @@ await sharp(gradient)
 const ZOOMED = Math.round(SIZE * 1.08);
 const inset = Math.round((ZOOMED - SIZE) / 2);
 for (const app of ['renfo', 'homestead', 'iwatch']) {
-  const icon = await sharp(`public/icons/${app}-web.png`).trim().resize(ZOOMED, ZOOMED, { fit: 'fill' })
+  const icon = await sharp(`dist/icons/${app}-light-web.png`).trim().resize(ZOOMED, ZOOMED, { fit: 'fill' })
     .extract({ left: inset, top: inset, width: SIZE, height: SIZE }).ensureAlpha().raw().toBuffer();
   const edge = (Math.round(SIZE / 2) * SIZE + Math.round(SIZE * 0.06)) * 4;
   const background = { r: icon[edge], g: icon[edge + 1], b: icon[edge + 2] };

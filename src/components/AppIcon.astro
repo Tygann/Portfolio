@@ -1,0 +1,4 @@
+---
+const {src, dark, alt='', size=88, loading, fetchpriority}=Astro.props;
+---
+{dark ? <picture><source media="(prefers-color-scheme: dark)" data-dark="" srcset={dark}/><img width={size} height={size} decoding="async" src={src} alt={alt} loading={loading} fetchpriority={fetchpriority}/></picture> : <img width={size} height={size} decoding="async" src={src} alt={alt} loading={loading} fetchpriority={fetchpriority}/>}

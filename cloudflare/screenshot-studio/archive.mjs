@@ -7,7 +7,7 @@ export async function readStoredZip(file){
  if(i<0||tail.getUint16(i+4,true)!==0||tail.getUint16(i+6,true)!==0||tail.getUint16(i+8,true)!==tail.getUint16(i+10,true)||i+22+tail.getUint16(i+20,true)!==tail.byteLength)throw Error('Invalid ZIP directory');
  const count=tail.getUint16(i+10,true),size=tail.getUint32(i+12,true),offset=tail.getUint32(i+16,true);
  if(count<1||count>66||size>1024*1024||offset+size!==tailStart+i)throw Error('Unexpected ZIP directory size');
- const dir=new DataView(await file.slice(offset,offset+size).arrayBuffer()),td=new TextDecoder('utf-8',{fatal:true});
+ const dir=new DataView(await file.slice(offset,offset+size).arrayBuffer()),td=new TextDecoder('utf-8',{fatal:true,ignoreBOM:false});
  const map=new Map();let p=0;
  for(let n=0;n<count;n++){
   if(p+46>dir.byteLength||dir.getUint32(p,true)!==0x02014b50)throw Error('Invalid ZIP entry');

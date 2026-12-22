@@ -2,7 +2,7 @@
 import copy,hashlib,io,json,os,re,tempfile,zipfile
 from pathlib import Path
 from datetime import datetime,timezone
-from urllib.error import URLError
+from urllib.error import HTTPError,URLError
 from urllib.parse import urlencode
 from PIL import Image
 from capture_hosted import Transport
@@ -273,15 +273,19 @@ class ReadOnlyProofClient:
     def download(self,*args):return self.client.download(*args)
 
 def recover_proof(t,client,config,rid,original_runid):
+    print('Proof recovery stage: validate protected configuration',flush=True)
     row=validate_config(config)
     require(re.fullmatch(r'[0-9]{1,30}',original_runid or ''),'invalid original proof owner')
     marker={'schemaVersion':1,'proofId':rid,'githubRunId':original_runid,'configSha256':hashv(config)}
+    print('Proof recovery stage: read immutable original claim',flush=True)
     require(t.read(proof_path(rid,'claim'),16384)==canonical(marker),'original proof owner or configuration mismatch')
+    print('Proof recovery stage: read immutable original start journal',flush=True)
     saved=json.loads(t.read(proof_path(rid,'started'),65536))
     require(set(saved)=={'claim','run'} and saved['claim']==marker,'original proof journal mismatch')
     run=saved['run']
     require(set(run)=={'row','runId','sourceRefId'} and run['row']==row and UUID.fullmatch(run['runId']) and UUID.fullmatch(run['sourceRefId']),'original proof run mismatch')
     require(t.read(f'/{BUCKET}/studio/requests/{rid}.json',65536,optional=True) is None and t.read(f'/{BUCKET}/studio/results/{rid}/claim.json',16384,optional=True) is None,'proof ID overlaps existing Studio request')
+    print('Proof recovery stage: authenticate existing completed Apple action',flush=True)
     pc=ReadOnlyProofClient(client)
     ready=verify_post_run(pc,run,require_complete=True)
     require(ready is not None,'original proof Apple action incomplete')
@@ -289,21 +293,27 @@ def recover_proof(t,client,config,rid,original_runid):
 
 def finish_proof(t,client,config,rid,runid,run):
     record={'requestId':rid,'app':'iwatch','macOSBuild':config['macOSObservation']['build'],'proofWorkflowId':run['row']['workflowId'],'proofProductId':run['row']['productId']}
+    print('Proof collection stage: verify existing run-bound lease',flush=True)
     expected=identity(record,run)
     lease=json.loads(t.read(lease_path(run['runId']),16384))
     require(lease['identity']==expected and lease['objectPath']==native_path(rid,run['runId']),'private Apple proof lease mismatch')
     with tempfile.TemporaryDirectory(prefix='apple-native-proof-',dir=os.environ.get('RUNNER_TEMP')) as td:
         root=Path(td);PrivateStudio(root)
+        print('Proof collection stage: authenticate exact Apple log receipt',flush=True)
         receipt,log_id=authenticated_log_receipt(client,config,record,run,root)
         require(UUID.fullmatch(log_id),'invalid Apple proof log artifact ID')
+        print('Proof collection stage: verify private archive digest',flush=True)
         archive=t.read(lease['objectPath'],receipt['archiveBytes']);verify_archive(receipt,archive)
+        print('Proof collection stage: inspect exact native PNG inventory',flush=True)
         native=root/'native';unpack_native(archive,native,source_expected('iwatch',run))
         for image in native.rglob('*.png'):
             with Image.open(image) as png:
                 require(png.format=='PNG' and png.size==DEVICES['ipad'][3],'iPad proof native PNG geometry mismatch');png.verify()
+        print('Proof collection stage: normalize native manifest',flush=True)
         m=normalize('iwatch',{**run,'artifactId':log_id},native)
         validate_capture(native,build_profiles('iwatch')[0]['ipad'],'ipad')
         require(len(m['files'])==5,'exactly five iPad proof scenes required')
+        print('Proof collection stage: save signed private receipt and result',flush=True)
         signed=sign_verified_receipt(receipt,t.secret,{'logArtifactId':log_id})
         t.exact(receipt_path(rid,run['runId']),canonical(signed))
         summary={'schemaVersion':1,'proofId':rid,'githubRunId':runid,'configSha256':hashv(config),'status':'verified-native-proof','identity':expected,'logArtifactId':log_id,'nativeArchiveSha256':receipt['archiveSha256'],'files':m['files']}
@@ -436,6 +446,26 @@ def discover_prior_log(client,discovery):
         print('Read-only stage: inspect archive member metadata (not log contents)',flush=True)
         return describe_prior_log(a['fileName'],path.read_bytes())
 
+_RECOVERY_VALIDATION_REASONS=frozenset({
+    'invalid original proof owner','original proof owner or configuration mismatch','original proof journal mismatch',
+    'original proof run mismatch','original proof Apple action incomplete','proof recovery forbids Apple mutations',
+    'proof recovery cannot start an Apple build','private Apple proof lease mismatch','invalid Apple proof log artifact ID',
+    'Apple log product mismatch','exact native post-test log template missing','no unique authenticated native test log artifact',
+    'unexpected Apple log artifact identity or size','expected authenticated Apple log member missing','invalid log member template',
+    'unexpected log member fields','unexpected member format','unsafe exact log member','verified Apple log format and exact member names required',
+    'Apple log artifact exceeds bound','Apple receipt log member invalid','private object exceeded expected size',
+    'native archive invalid or extraction exists','native archive scene inventory incomplete','unexpected native archive file',
+    'iPad proof native PNG geometry mismatch','exporter identity mismatch','non-cloud capture','exporter provenance mismatch',
+    'native dimensions/runtime mismatch','exported scene set incomplete','exported image digest mismatch',
+    'Capture device, orientation/posture and native dimensions must match.','exactly five iPad proof scenes required',
+    'Apple log receipt identity mismatch','Apple action log exceeds marker bound','invalid Apple receipt marker','invalid Apple receipt encoding','noncanonical Apple receipt','missing or conflicting authenticated Apple receipt','native upload differs from authenticated Apple log receipt','unsafe archive member','archive exceeds private extraction bounds','unexpected native archive directory','immutable object differs','private write verification failed','Apple native run did not succeed','Apple native test action did not pass',
+    'unexpected App Store build association','unexpected capture actions','not required Apple test action','invalid Apple build number',
+    'Apple action identity changed','invalid native Apple run'})
+def safe_recovery_reason(exc):
+    if isinstance(exc,HTTPError) and exc.code in {400,401,403,404,409,412,429,500,502,503,504}:return 'HTTP '+str(exc.code)
+    if isinstance(exc,ValueError) and str(exc) in _RECOVERY_VALIDATION_REASONS:return str(exc)
+    return safe_discovery_reason(exc)
+
 def main():
     os.umask(0o077)
     require(os.environ.get('GITHUB_REPOSITORY')=='Tygann/Portfolio' and os.environ.get('GITHUB_REF')=='refs/heads/main' and os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch','proof only runs from Portfolio main manual dispatch')
@@ -457,4 +487,6 @@ def main():
 
 if __name__=='__main__':
     try:main()
-    except Exception:raise SystemExit('Native proof failed; inspect immutable proof journal; no automatic retry.') from None
+    except Exception as exc:
+        print('Proof failure category: '+safe_recovery_reason(exc),flush=True)
+        raise SystemExit('Native proof failed; inspect immutable proof journal; no automatic retry.') from None

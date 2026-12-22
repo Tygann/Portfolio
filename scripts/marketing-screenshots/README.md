@@ -71,3 +71,41 @@ after its read-back matches. Keep active approved objects; any temporary
 batch objects should use a separate prefix before applying an expiry rule.
 No writer credential is needed on Apple or in a public site build. This
 command is separate from rendering and never publishes.
+
+## Website delivery from a reviewed batch
+
+The studio archive manifest contains one app, a content-addressed `batchId`,
+a timezone-aware `createdAt`, and files with `path`, `sha256`, `bytes` and
+`kind`. Entries with `kind: website-replacement` must include exactly the
+existing paired site files under `Website/Portfolio replacements/<app>/screens/`.
+Renfo's Festival Badge files are retained, not replaced with Festival Card.
+The CLI checks each file before preparing a delivery and does not touch the
+responsive-only exports, comparison sheet, zip, or native evidence.
+
+Run on a clean, isolated Portfolio checkout with its dependencies and browsers
+installed. By default this produces a read-only plan:
+
+```sh
+python scripts/marketing-screenshots/website_delivery.py \
+  --batch-dir /private/review/app --manifest /private/review/app/manifest.json \
+  --repo /path/to/isolated/Portfolio
+```
+
+When the owner explicitly approves website delivery of that immutable manifest,
+repeat the command with `--apply --approved-manifest-sha256 <approved-hash>`.
+For the approved iWatch Severance screenshot batch only, also pass
+`--iwatch-episode-title Severance` to keep its accessibility text accurate.
+Apply copies only allowed paths, runs the existing build, routing, metadata and
+visual checks, and restores original tracked files if checks fail. A separate,
+explicitly approved publish operation can then commit and deploy the verified
+changes; this command cannot publish, submit, or release an app.
+
+## Private review batch
+
+The completed final review directory (one app at a time) is the export contract.
+Use `review_batch.py APP /private/Final\\ Review/APP --created-at <UTC ISO timestamp> --manifest-out /private/APP-manifest.json`
+to validate dimensions, paths, counts, and checksums and identify the exact batch.
+With a scoped writer, use the same arguments plus `--upload --expected-manifest-sha256 <printed SHA>`.
+Upload verifies every stored object, and commits the manifest last. The private
+studio and both delivery adapters use that exact digest, never an unpinned latest pointer.
+See `cloudflare/screenshot-studio/README.md` and `APPSTORE-DELIVERY.md`.

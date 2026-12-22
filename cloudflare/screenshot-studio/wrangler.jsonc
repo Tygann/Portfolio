@@ -1,0 +1,11 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "name": "portfolio-screenshot-studio",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-22",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true, "traces": { "enabled": true } },
+  "r2_buckets": [{ "binding": "STUDIO_BUCKET", "bucket_name": "marketing-fixtures" }],
+  "vars": { "STUDIO_HOST": "screenshots.tylerkeegan.com", "ACCESS_AUD": "", "OWNER_EMAIL": "" }
+}

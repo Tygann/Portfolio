@@ -45,6 +45,61 @@ class HostedTests(unittest.TestCase):
         self.assertTrue(finish(self.t.create,self.rec,"123","complete",recovery_run_id="456"))
         self.assertEqual(json.loads(self.t.objects[result_path(self.rid,"terminal")])["recoveryRunId"],"456")
         with self.assertRaises(ValueError):recovery_owner(self.t,self.rec,self.c.config,"456","123")
+    def make_recovered(self):
+        from xcode_capture import start as actual_start
+        with patch("capture_hosted.start",side_effect=lambda c,cfg,app,save:actual_start(c,cfg,app,save,lambda *_:None)):
+            dispatch(self.t,self.rec,self.c.config,"123",True,self.c)
+        recover(self.t,self.rec,self.c.config,"456","123",self.c)
+    def test_successor_is_append_only_and_never_dispatches_apple(self):
+        self.make_recovered()
+        claim_raw=self.t.objects[result_path(self.rid,"claim")]
+        marker_raw=self.t.objects[capture_path(self.rid,"recovery.json")]
+        proof={"runId":"456","attempts":[{"attempt":1,"importJobId":"2001"}]}
+        with patch("capture_hosted.prove_import_never_started",return_value=proof) as verify,patch("capture_hosted.start") as start:
+            recover(self.t,self.rec,self.c.config,"789","123",self.c,"456")
+            start.assert_not_called()
+            verify.assert_called_once_with("456")
+        self.assertEqual(len(self.c.runs),4)
+        self.assertEqual(self.t.objects[result_path(self.rid,"claim")],claim_raw)
+        self.assertEqual(self.t.objects[capture_path(self.rid,"recovery.json")],marker_raw)
+        self.assertEqual(recovery_owner(self.t,self.rec,self.c.config,"789","123","456"),"123")
+        with self.assertRaises(ValueError):recovery_owner(self.t,self.rec,self.c.config,"456","123")
+        with self.assertRaises(ValueError):recover(self.t,self.rec,self.c.config,"987","123",self.c,"456")
+        self.assertTrue(finish(self.t.create,self.rec,"123","complete",recovery_run_id="789"))
+        self.assertEqual(json.loads(self.t.objects[result_path(self.rid,"terminal")])["recoveryRunId"],"789")
+    def test_successor_requires_exact_predecessor_and_authenticated_no_runner_proof(self):
+        self.make_recovered()
+        with patch("capture_hosted.prove_import_never_started",side_effect=ValueError("has started")):
+            with self.assertRaisesRegex(ValueError,"has started"):
+                recover(self.t,self.rec,self.c.config,"789","123",self.c,"456")
+        self.assertIsNone(self.t.read(capture_path(self.rid,"recovery-after-456.json"),16384,True))
+        with self.assertRaises(ValueError):recover(self.t,self.rec,self.c.config,"789","123",self.c,"999")
+        self.assertEqual(recovery_owner(self.t,self.rec,self.c.config,"456","123"),"123")
+    def test_github_proof_checks_all_attempts_and_refuses_assigned_import(self):
+        run={"id":456,"name":"Screenshot Studio","path":".github/workflows/screenshot-studio.yml","head_branch":"main",
+             "event":"workflow_dispatch","status":"completed","conclusion":"failure","run_attempt":2,
+             "repository":{"full_name":"Tygann/Portfolio"}}
+        def attempt(n,assigned=False):
+            return {"total_count":4,"jobs":[
+                {"name":"intake","run_id":456,"status":"completed","conclusion":"success"},
+                {"name":"capture","run_id":456,"status":"completed","conclusion":"success"},
+                {"name":"capture-import","run_id":456,"id":2000+n,"run_attempt":n,"status":"completed",
+                 "conclusion":"cancelled","runner_id":10 if assigned else 0,"runner_name":"worker" if assigned else "","steps":[]},
+                {"name":"capture-render","run_id":456,"status":"completed","conclusion":"skipped"}]}
+        def fetch(path):
+            return attempt(1) if "/attempts/1/" in path else attempt(2) if "/attempts/2/" in path else run
+        proof=prove_import_never_started("456",fetch)
+        self.assertEqual(proof,{"runId":"456","attempts":[{"attempt":1,"importJobId":"2001"},{"attempt":2,"importJobId":"2002"}]})
+        def bad_fetch(path):
+            return attempt(1,True) if "/attempts/1/" in path else attempt(2) if "/attempts/2/" in path else run
+        with self.assertRaisesRegex(ValueError,"import started"):
+            prove_import_never_started("456",bad_fetch)
+        def missing_runner_fetch(path):
+            if "/attempts/1/" in path:
+                p=attempt(1);p["jobs"][2].pop("runner_name");return p
+            return attempt(2) if "/attempts/2/" in path else run
+        with self.assertRaisesRegex(ValueError,"import started"):
+            prove_import_never_started("456",missing_runner_fetch)
     def test_recovery_requires_exact_original_claim_and_ready_journal(self):
         self.assertTrue(claim(self.t.create,self.rec,"123"))
         with self.assertRaises(ValueError):recover(self.t,self.rec,self.c.config,"456","123",self.c)
@@ -87,6 +142,11 @@ class HostedTests(unittest.TestCase):
             self.assertIn('run: test "$ENABLE" = true',block)
             self.assertIn("RECOVER_FROM_RUN: ${{ inputs.recover_from_run }}",block)
         self.assertIn("if: needs.intake.outputs.action == 'website' && !inputs.recover_from_run",workflow)
+        self.assertIn("RECOVER_AFTER_RUN: ${{ inputs.recover_after_run }}",workflow)
+        self.assertIn("actions: read",workflow)
+        self.assertIn("'xcode-27'",workflow)
+        self.assertIn("/Applications/Xcode_27.3.app/Contents/Developer",workflow)
+        self.assertIn("27C47",workflow)
         self.assertIn("if: needs.intake.outputs.action == 'appstore' && !inputs.recover_from_run",workflow)
     def test_signer_restricts_capture_paths(self):
         request(capture_path(self.rid,"ready.json"),"a"*32,"b"*64,b"data")

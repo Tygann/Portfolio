@@ -1,7 +1,7 @@
 import { resolveOwnerProfile,resolveOwnerAvatar } from './account.mjs';
 import { page, client, styles } from './ui.mjs';
 import { resolveStudioIcon } from './icon-proxy.mjs';
-import { authRoute,authenticatedSession,signInResponse,studioMark } from './auth.mjs';
+import { authRoute,authenticatedSession,signInResponse } from './auth.mjs';
 import { importRoute } from './import.mjs';
 import { actionEnabled,dispatchConfigured,dispatchRequest,runStatusReader,reconcileStatus,retryUnclaimed,recordedRetry } from './dispatch.mjs';
 const APPS=['iwatch','homestead','renfo'], HEX=/^[0-9a-f]{64}$/;
@@ -99,8 +99,6 @@ export default {async fetch(request,env,ctx){
   if(path==='/style.css')return reply(styles,200,'text/css; charset=utf-8');
   if(path==='/api/account')return reply(await resolveOwnerProfile(session.sub,session.profile));
   if(path==='/api/account/avatar'){const avatar=await resolveOwnerAvatar(session.sub);return reply(avatar.bytes,200,avatar.type);}
-  // Generic Studio mark; served only after the existing owner-session check.
-  if(path==='/favicon.svg')return reply(studioMark,200,'image/svg+xml; charset=utf-8');
 
   const icon=path.match(/^\/icons\/(iwatch|homestead|renfo|me)\.png$/);
   if(icon)return reply(await resolveStudioIcon(icon[1]),200,'image/png');

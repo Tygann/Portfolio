@@ -6,7 +6,7 @@ from appstore_delivery import *
 
 class Fake:
     def __init__(self, nold=5):
-        self.state="PREPARE_FOR_SUBMISSION";self.calls=[];self.positions={}
+        self.state="PREPARE_FOR_SUBMISSION";self.calls=[];self.positions={};self.version_id="v";self.locale_id="locale";self.version="1.0"
         self.catalog={"features":[{"featureId":"APP_STORE_VERSIONS","placementPolicies":[{"placementType":"APP_SCREENSHOT","groupLimits":[{"groupIds":list(GROUPS),"maxCount":10}]}]}],"placementProfileGroups":[],"imageSpecs":[],"placementTypes":[{"placementTypeId":"APP_SCREENSHOT","acceptsAssetCategories":["APP_SCREENSHOTS_AND_PREVIEWS"],"specMappings":[]}]}
         for g,(_,dims) in GROUPS.items():
             self.catalog["placementProfileGroups"].append({"placementProfileGroupId":g,"platform":"IPAD_APP_STORE" if g=="ipad" else "IPHONE_APP_STORE"})
@@ -19,8 +19,8 @@ class Fake:
     def placement(self,p,i):return {"id":p,"relationships":{"image":{"data":{"id":i}}},"attributes":{"state":"PARENT_PREPARE_FOR_SUBMISSION"}}
     def list(self,path):
         if path=="/v1/appAssetLibraryRefData":return [{"attributes":self.catalog}]
-        if "appStoreVersions?" in path:return [{"id":"v","attributes":{"appStoreState":self.state,"versionString":"1.0"}}]
-        if "appStoreVersionLocalizations" in path and "/placements?" not in path:return [{"id":"locale","attributes":{"locale":"en-US"}}]
+        if "appStoreVersions?" in path:return [{"id":self.version_id,"attributes":{"appStoreState":self.state,"versionString":self.version}}]
+        if "appStoreVersionLocalizations" in path and "/placements?" not in path:return [{"id":self.locale_id,"attributes":{"locale":"en-US"}}]
         if "/placements?" in path:
             from urllib.parse import parse_qs,urlparse
             g=parse_qs(urlparse(path).query)["filter[placementGroup]"][0]
@@ -31,7 +31,10 @@ class Fake:
         if m=="GET":
             if p=="/v1/apps/1":return {"data":{"attributes":{"bundleId":"test.app"}}}
             if p=="/v1/apps/1/assetLibrary":return {"data":{"id":"lib"}}
-            if p=="/v1/appStoreVersions/v":return {"data":{"attributes":{"appStoreState":self.state}}}
+            if p=="/v1/appStoreVersions/"+self.version_id:return {"data":{"attributes":{"appStoreState":self.state}}}
+        if m=="POST" and p=="/v1/appStoreVersions":
+            self.version_id="new";self.state="PREPARE_FOR_SUBMISSION";self.version=b["data"]["attributes"]["versionString"]
+            return {"data":{"id":self.version_id,"attributes":{"appStoreState":self.state,"versionString":self.version}}}
         if m=="POST" and p.endswith("appAssetLibraryPlacements"):
             g=b["data"]["attributes"]["placementGroup"];i=b["data"]["relationships"]["image"]["data"]["id"];r=self.placement("p-"+i,i);self.positions[g].append(r);return {"data":r}
         if m=="DELETE":
@@ -61,19 +64,59 @@ class StageTests(unittest.TestCase):
     def test_new_placements_all_before_delete_and_verified_order(self):
         c=Fake();files=fixture()
         with patch("appstore_delivery.prep_image",side_effect=lambda c,l,f,s,b:f["name"]):
-            r=stage(c,files,"1","test.app","en-US","batch",True)
+            r=stage(c,files,"1","test.app","en-US","batch",True,approved_plan=stage(c,files,"1","test.app","en-US","batch"))
         self.assertEqual(r["status"],"staged_not_submitted")
         mut=[(m,p) for m,p in c.calls if m!="GET"]
         self.assertEqual(sum(1 for m,p in mut[:15] if m=="POST" and p.endswith("Placements")),15)
         for g in GROUPS:self.assertEqual([image_id(p) for p in c.positions[g]],[f["name"] for f in files[g]])
     def test_old_preserved_if_capacity_or_processing_failure(self):
         c=Fake(nold=6)
-        with patch("appstore_delivery.prep_image",side_effect=lambda c,l,f,s,b:f["name"]):
-            with self.assertRaisesRegex(ValueError,"not enough room"):stage(c,fixture(),"1","test.app","en-US","batch",True)
+        with patch("appstore_delivery.prep_image") as prep:
+            with self.assertRaisesRegex(ValueError,"not enough room"):stage(c,fixture(),"1","test.app","en-US","batch")
+            prep.assert_not_called()
         self.assertTrue(all(m=="GET" for m,p in c.calls))
         c=Fake()
+        plan=stage(c,fixture(),"1","test.app","en-US","batch")
         with patch("appstore_delivery.prep_image",side_effect=TimeoutError("fail")):
-            with self.assertRaises(TimeoutError):stage(c,fixture(),"1","test.app","en-US","batch",True)
+            with self.assertRaises(TimeoutError):stage(c,fixture(),"1","test.app","en-US","batch",True,approved_plan=plan)
+        self.assertTrue(all(m=="GET" for m,p in c.calls))
+    def test_changed_draft_locale_and_placements_block_before_upload(self):
+        for change in ("version","version-string","locale","placements","capacity"):
+            c=Fake();plan=stage(c,fixture(),"1","test.app","en-US","batch")
+            if change=="version":c.version_id="another"
+            elif change=="version-string":c.version="1.2"
+            elif change=="locale":c.locale_id="another"
+            elif change=="placements":c.positions["duo"][0]=c.placement("different","different")
+            else:c.positions["ipad"].append(c.placement("additional","additional"))
+            with patch("appstore_delivery.prep_image") as prep:
+                with self.assertRaises(ValueError):stage(c,fixture(),"1","test.app","en-US","batch",True,approved_plan=plan)
+                prep.assert_not_called()
+            self.assertTrue(all(m=="GET" for m,p in c.calls))
+    def test_new_version_plan_never_adopts_another_created_draft(self):
+        c=Fake();c.state="READY_FOR_DISTRIBUTION"
+        plan=stage(c,fixture(),"1","test.app","en-US","batch",False,"1.1")
+        self.assertEqual(plan["proposedVersion"],"1.1")
+        c.state="PREPARE_FOR_SUBMISSION"
+        with patch("appstore_delivery.prep_image") as prep:
+            with self.assertRaises(ValueError):stage(c,fixture(),"1","test.app","en-US","batch",True,"1.1",approved_plan=plan)
+            prep.assert_not_called()
+        self.assertTrue(all(m=="GET" for m,p in c.calls))
+    def test_created_draft_inherited_placements_check_capacity_before_upload(self):
+        c=Fake(nold=6);c.state="READY_FOR_DISTRIBUTION"
+        plan=stage(c,fixture(),"1","test.app","en-US","batch",False,"1.1")
+        with patch("appstore_delivery.prep_image") as prep:
+            with self.assertRaisesRegex(ValueError,"not enough room"):stage(c,fixture(),"1","test.app","en-US","batch",True,"1.1",approved_plan=plan)
+            prep.assert_not_called()
+        self.assertEqual([x for x in c.calls if x[0]!="GET"],[("POST","/v1/appStoreVersions")])
+        c=Fake();c.state="READY_FOR_DISTRIBUTION";plan=stage(c,fixture(),"1","test.app","en-US","batch",False,"1.1")
+        with patch("appstore_delivery.prep_image",side_effect=lambda c,l,f,s,b:f["name"]):
+            result=stage(c,fixture(),"1","test.app","en-US","batch",True,"1.1",approved_plan=plan)
+        self.assertEqual(result["versionId"],"new")
+    def test_apply_without_exact_plan_is_rejected(self):
+        c=Fake()
+        with patch("appstore_delivery.prep_image") as prep:
+            with self.assertRaises(ValueError):stage(c,fixture(),"1","test.app","en-US","batch",True)
+            prep.assert_not_called()
         self.assertTrue(all(m=="GET" for m,p in c.calls))
     def test_api_disallows_release_and_untrusted_upload(self):
         c=APIClient("dummy")

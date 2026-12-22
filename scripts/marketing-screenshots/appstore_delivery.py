@@ -168,26 +168,27 @@ def refs(client, files):
     require(len({v[0] for v in group_map.values()}) == 3, "device groups overlap")
     return group_map
 
-def target(client, app_id, bundle_id, locale, create_version=None, apply=False):
+def target(client, app_id, bundle_id, locale, create_version=None):
     app = client.req("GET", "/v1/apps/" + app_id)["data"]
     require(app["attributes"]["bundleId"] == bundle_id, "app identity mismatch")
     versions = client.list(f"/v1/apps/{app_id}/appStoreVersions?" + urlencode({"filter[platform]":"IOS"}))
     edit = [v for v in versions if v["attributes"]["appStoreState"] in EDITABLE]
     if edit:
+        require(not create_version, "another editable draft exists")
         v = one(edit, "multiple editable versions")
-        if create_version:
-            require(v["attributes"]["versionString"] == create_version, "another editable draft exists")
     else:
-        require(create_version and all(v["attributes"]["appStoreState"] in LIVE for v in versions),
+        require(create_version and versions and all(v["attributes"]["appStoreState"] in LIVE for v in versions),
                 "no editable version; locked state or explicit new version required")
         require(re.fullmatch(r"\d+(?:\.\d+){1,2}", create_version) is not None, "invalid new version")
         version_tuple = lambda v: tuple(int(x) for x in v.split("."))
         require(all(version_tuple(create_version)>version_tuple(v["attributes"]["versionString"]) for v in versions),"new version must increase")
-        if not apply: return None, None
-        v = client.req("POST","/v1/appStoreVersions",obj("appStoreVersions",attrs={"platform":"IOS","versionString":create_version},rel={"app":link("apps",app_id)}))["data"]
+        return None, None, None
+    return v["id"], locale_id(client,v,locale), v["attributes"]["versionString"]
+
+def locale_id(client,v,locale):
     require(v["attributes"]["appStoreState"] in EDITABLE,"version not editable")
     loc = one([x for x in client.list(f"/v1/appStoreVersions/{v['id']}/appStoreVersionLocalizations") if x["attributes"]["locale"] == locale], "localization unavailable")
-    return v["id"], loc["id"]
+    return loc["id"]
 
 def placements(client, loc, group):
     return client.list(f"/v1/appStoreVersionLocalizations/{loc}/placements?" + urlencode(
@@ -220,23 +221,37 @@ def prep_image(client, lib, f, spec_ids, batch, sleeper=time.sleep):
         sleeper(2)
     raise TimeoutError("image processing not confirmed")
 
-def stage(client, files, app_id, bundle_id, locale, batch, apply=False, new_version=None):
+def stage(client, files, app_id, bundle_id, locale, batch, apply=False, new_version=None, approved_plan=None):
     map_ = refs(client,files)
-    vid,loc=target(client,app_id,bundle_id,locale,new_version,False)
-    if not apply:
-        return {"versionId":vid,"localeId":loc,"proposedVersion":new_version if not vid else None,
-                "groups":{g:v[0] for g,v in map_.items()},"status":"planned"}
-    # validate target before any writes; if no draft, creation explicitly pinned by caller.
-    if not vid: vid,loc=target(client,app_id,bundle_id,locale,new_version,True)
-    orig={g:placements(client,loc,v[0]) for g,v in map_.items()}
+    vid,loc,version_string=target(client,app_id,bundle_id,locale,new_version)
+    orig={g:placements(client,loc,v[0]) if loc else [] for g,v in map_.items()}
+    # New library assets are always freshly reserved; all five must fit beside
+    # existing placements. Do not reserve/upload first or assume deduplication.
+    def capacity_check(groups):
+        for g,v in map_.items():
+            require(len(groups[g])+len(files[g])<=v[2],
+                    "not enough room to preserve old placements; manual review required")
+    capacity_check(orig)
+    plan={"appId":app_id,"bundleId":bundle_id,"locale":locale,"batchId":batch,
+          "versionId":vid,"localeId":loc,"versionString":version_string,"proposedVersion":new_version if not vid else None,
+          "groups":{g:v[0] for g,v in map_.items()},
+          "capacity":{g:v[2] for g,v in map_.items()},
+          "existingPlacements":{g:[{"id":p["id"],"imageId":image_id(p)} for p in orig[g]] for g in map_},
+          "status":"planned"}
+    if not apply:return plan
+    require(approved_plan == plan,"App Store target or placement plan changed; new action required")
+    # Only a previously planned new draft can be created. Never adopt a
+    # draft that appeared in the meantime, even if its version string matches.
+    if not vid:
+        v=client.req("POST","/v1/appStoreVersions",obj("appStoreVersions",attrs={"platform":"IOS","versionString":new_version},rel={"app":link("apps",app_id)}))["data"]
+        require(v["attributes"]["versionString"]==new_version,"created draft version mismatch")
+        vid,loc=v["id"],locale_id(client,v,locale)
+        orig={g:placements(client,loc,v[0]) for g,v in map_.items()}
+        capacity_check(orig)
     lib=client.req("GET",f"/v1/apps/{app_id}/assetLibrary")["data"]["id"]
     new={g:[prep_image(client,lib,f,s,batch) for f,s in zip(files[g],v[1])] for g,v in map_.items()}
-    for g, v in map_.items():
-        existing=orig[g]
-        wanted=new[g]
-        require(len(set(wanted))==5,"duplicate asset placements")
-        require(len(existing)+len(set(wanted)-{image_id(p) for p in existing})<=v[2],
-                "not enough room to preserve old placements; manual review required")
+    for g in map_:
+        require(len(set(new[g]))==len(files[g]),"duplicate asset placements")
     # all new images have processed before changing any placements.
     def assert_editable():
         require(client.req("GET",f"/v1/appStoreVersions/{vid}")["data"]["attributes"]["appStoreState"] in EDITABLE,"version locked")
@@ -274,6 +289,7 @@ def main():
     for name in ("manifest-sha","batch-id","app"):p.add_argument("--"+name,required=True)
     p.add_argument("--app-id");p.add_argument("--bundle-id");p.add_argument("--locale",default="en-US")
     p.add_argument("--new-version");p.add_argument("--apply",action="store_true")
+    p.add_argument("--approved-plan",type=Path,help="Saved read-only plan bound to the approved delivery")
     p.add_argument("--approved-manifest-sha",help="Separate authenticated approval for exact manifest")
     args=p.parse_args()
     files=load_batch(args.root,args.manifest,args.manifest_sha,args.batch_id,args.app)
@@ -282,5 +298,7 @@ def main():
         print(json.dumps({"status":"validated","groups":{k:len(v) for k,v in files.items()}}));return
     require(args.app_id.isdigit() and args.bundle_id,"verified app id and bundle id required")
     require(not args.apply or args.approved_manifest_sha==args.manifest_sha,"explicit exact batch approval required")
-    print(json.dumps(stage(APIClient(os.environ.get("ASC_JWT")),files,args.app_id,args.bundle_id,args.locale,args.batch_id,args.apply,args.new_version)))
+    require(not args.apply or args.approved_plan,"saved exact plan required")
+    plan=json.loads(args.approved_plan.read_text()) if args.approved_plan else None
+    print(json.dumps(stage(APIClient(os.environ.get("ASC_JWT")),files,args.app_id,args.bundle_id,args.locale,args.batch_id,args.apply,args.new_version,plan)))
 if __name__=="__main__": main()

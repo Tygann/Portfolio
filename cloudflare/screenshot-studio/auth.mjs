@@ -43,7 +43,15 @@ export async function authRoute(req,env,fetcher=fetch){
  if(path==='/auth.css'&&req.method==='GET')return new Response(authCSS,{headers:{...base,'content-type':'text/css; charset=utf-8'}});
  if(path==='/logout'){
   if(req.method!=='POST'||req.headers.get('origin')!==url.origin)return error('Invalid request');
-  return redirect('/',cookie(SESSION,'',0),cookie(STATE,'',0));
+  const expired=[cookie(SESSION,'',0),cookie(STATE,'',0)];
+  // A fetch uses a plain JSON response, not a filtered manual redirect;
+  // browsers can acknowledge the same-origin request and expire both cookies.
+  if(req.headers.get('content-type')==='application/json'){
+    if(await req.text()!=='{}')return error('Invalid request',400);
+    const headers=new Headers({...base,'content-type':'application/json; charset=utf-8'});for(const c of expired)headers.append('set-cookie',c);
+    return new Response(JSON.stringify({signedOut:true}),{status:200,headers});
+  }
+  return redirect('/',...expired);
  }
  if(req.method!=='GET')return error('Method not allowed',405);
  const callback=url.origin+'/oauth/callback';

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import {createRequire} from 'node:module';
-const {chromium}=createRequire(import.meta.url)('playwright');
+const {chromium,firefox}=createRequire(import.meta.url)('playwright');
 import worker from './worker.mjs';
 const originalFetch=globalThis.fetch;globalThis.fetch=(request,options)=>String(request?.url||request).startsWith('https://tylerkeegan.com/icons/')?Promise.resolve(new Response('offline',{status:503})):originalFetch(request,options);
 import {issueSession} from './auth.mjs';
@@ -70,7 +70,7 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  const allIw=page.locator('article.card[data-app=iwatch]').first();assert.equal(await allIw.getByRole('button',{name:'Approve Batch'}).count(),1);
  assert.equal(await allIw.getByRole('button',{name:'Publish Website'}).count(),0);
  assert.equal(await allIw.getByRole('button',{name:'Stage App Store'}).count(),0);
- assert.equal(await allIw.locator('.downloads .download').count(),4);assert.deepEqual(await allIw.locator('.downloads .download').allTextContents(),['iPhone 18 Pro','iPhone Duo','iPad Pro','Website Exports']);const downloadGroup=allIw.getByRole('group',{name:'Downloads'});assert.equal(await downloadGroup.getByRole('link').count(),4);assert.equal(await downloadGroup.getByText('Downloads',{exact:true}).count(),0);assert.equal(await downloadGroup.locator('svg.download-glyph').getAttribute('aria-hidden'),'true');assert.ok(await downloadGroup.getByRole('link').evaluateAll(links=>links.every(a=>a.getAttribute('href').startsWith('/api/assets/iwatch/'))));
+ assert.equal(await allIw.locator('.downloads .download').count(),4);assert.deepEqual(await allIw.locator('.downloads .download').allTextContents(),['iPhone 18 Pro','iPhone Duo','iPad Pro','Website Exports']);const downloadGroup=allIw.getByRole('group',{name:'Downloads'});assert.equal(await downloadGroup.getByRole('link').count(),4);assert.equal(await downloadGroup.getByText('Downloads',{exact:true}).count(),0);assert.equal(await downloadGroup.locator('svg.download-glyph').getAttribute('aria-hidden'),'true');assert.equal(await downloadGroup.locator('.download-separator').count(),3);assert.ok(await downloadGroup.locator('.download-separator').evaluateAll(els=>els.every(e=>e.getAttribute('aria-hidden')==='true'&&getComputedStyle(e).display!=='none')));assert.ok(await downloadGroup.getByRole('link').evaluateAll(links=>links.every(a=>a.getAttribute('href').startsWith('/api/assets/iwatch/'))));
  const downloadBox=await allIw.locator('.downloads').boundingBox(),controlsBox=await allIw.locator('.delivery-controls').boundingBox(),cardBox=await allIw.boundingBox();
  assert.ok(controlsBox.x>downloadBox.x);assert.ok(Math.abs(cardBox.x+cardBox.width-controlsBox.x-controlsBox.width-24)<=2);assert.ok(Math.abs(controlsBox.y-downloadBox.y)<28);
  const expectedId=await allIw.getAttribute('data-batch-id');const approvalPosts=[];
@@ -147,7 +147,7 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  assert.equal(await iwIncoming.locator('.row .badge').count(),1);
  assert.ok(await page.locator('.card[data-app=iwatch]').first().evaluate(e=>e.classList.contains('incoming-batch')));
  assert.equal(await iw.locator('.row .badge').count(),1);
- assert.equal(await iwIncoming.getByText('Cloud capture was not enabled for this request.',{exact:true}).count(),1);
+ assert.match(await iwIncoming.locator('.incoming-description p').innerText(),/^Cloud capture was not enabled for this request\.\s+Details$/);assert.equal(await iwIncoming.locator('.incoming-description p button').count(),1);
  assert.equal(await renIncoming.locator('.badge').innerText(),'Capturing');
  for(const scheme of ['light','dark']){await page.emulateMedia({colorScheme:scheme});await assertBadge(iw.locator('.row .badge'),'warning');await assertBadge(iwIncoming.locator('.row .badge'),'neutral');await assertBadge(renIncoming.locator('.row .badge'),'progress')}await page.emulateMedia({colorScheme:'light'});
  assert.equal(await renIncoming.locator('.row h2').innerText(),'Renfo');
@@ -166,7 +166,7 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  assert.notEqual(await page.locator('figure a').nth(0).getAttribute('href'),await page.locator('figure a').nth(1).getAttribute('href'));
  await page.route('**/api/requests',async route=>{if(route.request().method()!=='GET')return route.continue();return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({requests:[{app:'iwatch',action:'capture',requestId:'fake',requestedAt:'2026-12-22T09:00:00Z',status:'needs-review',githubConclusion:'cancelled',runId:'123',retryAllowed:false}]})})});
  await page.reload();await page.getByText('Interrupted',{exact:true}).first().waitFor();
- const stopped=page.locator('.incoming-batch');assert.equal(await stopped.getByText('The workflow was canceled before a batch was verified.',{exact:true}).count(),1);
+ const stopped=page.locator('.incoming-batch');assert.match(await stopped.locator('.incoming-description p').innerText(),/^The workflow was canceled before a batch was verified\.\s+Details$/);
  assert.equal(await stopped.getByRole('button',{name:'Details for iWatch New Batch'}).count(),1);
  for(const scheme of ['light','dark']){await page.emulateMedia({colorScheme:scheme});await assertBadge(stopped.locator('.row .badge'),'danger')}await page.emulateMedia({colorScheme:'light'});
  assert.equal(await stopped.getByText('Screenshots captured',{exact:false}).count(),0);
@@ -194,7 +194,7 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  if(process.env.STUDIO_VISUAL_OUTPUT)await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/approved-disabled.png',fullPage:true});
  assert.equal([...map.keys()].filter(k=>k.startsWith('studio/requests/')).length,3);assert.match(await page.locator('#status').innerText(),/approved/);
  await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
- const mobileDownloads=await page.locator('article.card .downloads').boundingBox(),mobileControls=await page.locator('article.card .delivery-controls').boundingBox();assert.ok(mobileControls.y>=mobileDownloads.y+mobileDownloads.height);assert.deepEqual(errors,[]);
+ assert.ok(await page.locator('article.card .download-separator').evaluateAll(els=>els.every(e=>getComputedStyle(e).display==='none')));const mobileDownloads=await page.locator('article.card .downloads').boundingBox(),mobileControls=await page.locator('article.card .delivery-controls').boundingBox();assert.ok(mobileControls.y>=mobileDownloads.y+mobileDownloads.height);assert.deepEqual(errors,[]);
  // Mock an explicitly configured capture-ready page only. Every POST is intercepted before the Worker can see it.
  const sent=[];
  await page.route('**/api/requests',async route=>{if(route.request().method()!=='POST')return route.continue();sent.push(route.request().postDataJSON());return route.fulfill({status:202,contentType:'application/json',body:JSON.stringify({dispatchStatus:'dispatched'})})});
@@ -239,18 +239,17 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
 test('real browser Sign Out keeps strict Origin protection and clears the synthetic session',async()=>{
  const env={STUDIO_HOST:'studio.example.test',GITHUB_CLIENT_ID:'test',GITHUB_CLIENT_SECRET:'test-secret',GITHUB_OWNER_ID:'123',STUDIO_SESSION_KEY:'a'.repeat(64),STUDIO_BUCKET:{list:async()=>({truncated:false,objects:[]}),get:async()=>null}};
  const signed=(await issueSession(env)).split(';')[0],value=signed.slice(signed.indexOf('=')+1),seen=[];let localOrigin,rejectNext=false;
- const server=http.createServer(async(req,res)=>{const parts=[];for await(const chunk of req)parts.push(chunk);const headers={...req.headers};if(req.headers.origin===localOrigin)headers.origin='https://'+env.STUDIO_HOST;if(req.url==='/logout'){const observation={origin:req.headers.origin??null,cookie:!!headers.cookie};seen.push(observation);if(rejectNext){rejectNext=false;res.writeHead(503,{'content-type':'text/plain'});res.end('Temporarily unavailable');return}}
+ const server=http.createServer(async(req,res)=>{const parts=[];for await(const chunk of req)parts.push(chunk);const headers={...req.headers};if(req.headers.origin===localOrigin)headers.origin='https://'+env.STUDIO_HOST;if(req.url==='/logout'){const observation={origin:req.headers.origin??null,cookie:!!headers.cookie,contentType:req.headers['content-type']??null};seen.push(observation);if(rejectNext){rejectNext=false;res.writeHead(503,{'content-type':'text/plain'});res.end('Temporarily unavailable');return}}
  const result=await worker.fetch(new Request('https://'+env.STUDIO_HOST+req.url,{method:req.method,headers,body:parts.length?Buffer.concat(parts):undefined}),env,{});
  const outgoing=Object.fromEntries(result.headers),setCookies=result.headers.getSetCookie();if(setCookies.length)outgoing['set-cookie']=setCookies;if(req.url==='/logout')Object.assign(seen.at(-1),{status:result.status,cookieExpires:setCookies.filter(c=>c.includes('Max-Age=0')).length});
  res.writeHead(result.status,outgoing);res.end(Buffer.from(await result.arrayBuffer()))});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));localOrigin='http://127.0.0.1:'+server.address().port;
  let browser;
- try{browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/tmp/chromium',args:['--no-sandbox']});const context=await browser.newContext();await context.addCookies([{name:'__Host-studio_session',value,domain:'127.0.0.1',path:'/',secure:true,httpOnly:true,sameSite:'Lax'}]);const page=await context.newPage();await page.goto(localOrigin);await page.getByRole('button',{name:'Sign Out'}).waitFor();
+ try{const isFirefox=process.env.STUDIO_LOGOUT_BROWSER==='firefox';browser=isFirefox?await firefox.launch():await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/tmp/chromium',args:['--no-sandbox']});const context=await browser.newContext();await context.addCookies([{name:'__Host-studio_session',value,domain:'127.0.0.1',path:'/',secure:true,httpOnly:true,sameSite:'Lax'}]);const page=await context.newPage();await page.goto(localOrigin);await page.getByRole('button',{name:'Sign Out'}).waitFor();
  // Native navigation POST reproduces the reported failure without weakening CSRF.
- await page.evaluate(()=>document.querySelector('form[action="/logout"]').submit());await page.getByText('Invalid request',{exact:true}).waitFor();assert.deepEqual(seen[0],{origin:'null',cookie:true,status:403,cookieExpires:0});assert.equal((await page.request.get(localOrigin+'/api/batches/iwatch')).status(),200);
- await page.goto(localOrigin);await page.getByRole('button',{name:'Sign Out'}).waitFor();
- rejectNext=true;await page.getByRole('button',{name:'Sign Out'}).click();await page.getByText('Could not sign out. Please try again.',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Sign Out'}).isEnabled(),true);assert.equal(seen[1].origin,localOrigin);assert.equal((await page.request.get(localOrigin+'/api/batches/iwatch')).status(),200);
- await page.getByRole('button',{name:'Sign Out'}).click();await page.getByRole('link',{name:'Continue with GitHub'}).waitFor();assert.deepEqual(seen[2],{origin:localOrigin,cookie:true,status:302,cookieExpires:2});
+ if(!isFirefox){await page.evaluate(()=>document.querySelector('form[action="/logout"]').submit());await page.getByText('Invalid request',{exact:true}).waitFor();assert.equal(seen[0].origin,'null');assert.equal(seen[0].status,403);assert.equal(seen[0].cookieExpires,0);assert.equal((await page.request.get(localOrigin+'/api/batches/iwatch')).status(),200);await page.goto(localOrigin);await page.getByRole('button',{name:'Sign Out'}).waitFor();}
+ rejectNext=true;await page.getByRole('button',{name:'Sign Out'}).click();await page.getByText('Sign-out request was not accepted (HTTP 503). Please try again.',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Sign Out'}).isEnabled(),true);assert.equal(seen.at(-1).origin,localOrigin);assert.equal((await page.request.get(localOrigin+'/api/batches/iwatch')).status(),200);
+ await page.getByRole('button',{name:'Sign Out'}).click();await page.getByRole('link',{name:'Continue with GitHub'}).waitFor();assert.deepEqual(seen.at(-1),{origin:localOrigin,cookie:true,contentType:'application/json',status:200,cookieExpires:2});
  assert.equal((await page.request.get(localOrigin+'/api/batches/iwatch')).status(),401);assert.equal((await context.cookies()).some(c=>c.name==='__Host-studio_session'),false);assert.equal(await page.locator('#batches').count(),0);
  }finally{await browser?.close();await new Promise(r=>server.close(r))}
 });

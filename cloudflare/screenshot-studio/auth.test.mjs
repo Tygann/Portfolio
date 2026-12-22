@@ -46,3 +46,11 @@ test('GitHub App login refuses widened installation repository access',async()=>
  const a=await authRoute(req('/login'),e);const state=new URL(a.headers.get('location')).searchParams.get('state');
  const r=await authRoute(req('/oauth/callback?code=code&state='+state,{headers:{cookie:cookie(a)}}),e,async(u)=>Response.json(u.includes('access_token')?{access_token:'private',scope:'',token_type:'bearer'}:u.includes('/repositories')?{repositories:[{full_name:'Tygann/Portfolio'},{full_name:'Tygann/iWatch'}],total_count:2}:{id:125503851}));assert.equal(r.status,403);
 });
+
+test('explicit JSON sign-out acknowledges both cookie expirations with no redirect, retaining exact Origin',async()=>{
+ const headers={origin,'content-type':'application/json'};
+ const result=await authRoute(req('/logout',{method:'POST',headers,body:'{}'}),env);assert.equal(result.status,200);assert.deepEqual(await result.json(),{signedOut:true});assert.equal(result.headers.get('location'),null);const cookies=result.headers.getSetCookie();assert.equal(cookies.length,2);assert.ok(cookies.every(c=>c.includes('Max-Age=0')&&c.includes('HttpOnly')&&c.includes('Secure')&&c.includes('SameSite=Lax')));
+ for(const badOrigin of [undefined,'null','https://evil.test']){const badHeaders={'content-type':'application/json'};if(badOrigin!==undefined)badHeaders.origin=badOrigin;const denied=await authRoute(req('/logout',{method:'POST',headers:badHeaders,body:'{}'}),env);assert.equal(denied.status,403);assert.equal(denied.headers.get('set-cookie'),null)}
+ const malformed=await authRoute(req('/logout',{method:'POST',headers,body:'{"unexpected":true}'}),env);assert.equal(malformed.status,400);assert.equal(malformed.headers.get('set-cookie'),null);
+ const fallback=await authRoute(req('/logout',{method:'POST',headers:{origin}}),env);assert.equal(fallback.status,302);assert.equal(fallback.headers.get('location'),'/');assert.equal(fallback.headers.getSetCookie().length,2);
+});

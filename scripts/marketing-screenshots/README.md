@@ -109,3 +109,10 @@ With a scoped writer, use the same arguments plus `--upload --expected-manifest-
 Upload verifies every stored object, and commits the manifest last. The private
 studio and both delivery adapters use that exact digest, never an unpinned latest pointer.
 See `cloudflare/screenshot-studio/README.md` and `APPSTORE-DELIVERY.md`.
+
+For a new capture-and-render run, package the verified private output from
+`studio.py` with `package_review.py APP <private-render-output> <new-private-review-dir> --font <private-Inter-font> --created-at <UTC timestamp>`.
+It uses the shared per-app scene/order and Duo posture profiles, requires all
+fifteen Store cards and thirty genuine light/dark responsive website images,
+and preserves the distinct Renfo website Badge by not replacing its asset.
+The package is then validated/uploaded with `review_batch.py` as above.

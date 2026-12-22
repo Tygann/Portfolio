@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "apps": {
+    "iwatch": {"appId":"6751505472","bundleId":"com.tyler.iWatch","locale":"en-US"},
+    "homestead": {"appId":"6771905390","bundleId":"com.tyler.Homestead","locale":"en-US"},
+    "renfo": {"appId":"6502414968","bundleId":"com.tyler.Renfo","locale":"en-US"}
+  }
+}

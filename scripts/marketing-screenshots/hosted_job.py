@@ -57,17 +57,22 @@ def apple_client():
  # Short-lived JWT created by the protected workflow, never stored in source or request JSON.
  return APIClient(os.environ.get('ASC_JWT',''))
 
+def apple_identity(app):
+ config=json.loads(Path(__file__).with_name('asc-apps.json').read_text())
+ if config.get('schemaVersion')!=1 or app not in config.get('apps',{}):raise ValueError('App Store app identity not configured')
+ r=config['apps'][app]
+ if not r['appId'].isdigit() or not re.fullmatch(r'[A-Za-z0-9]+(?:\.[A-Za-z0-9-]+)+',r['bundleId']) or r['locale']!='en-US':raise ValueError('App Store app identity is invalid')
+ return r['appId'],r['bundleId'],r['locale']
+
 def apple_plan(record,batch_dir,apply=False):
- app=record['app'];vars_prefix='ASC_'+app.upper()+'_'
- appid=os.environ.get(vars_prefix+'APP_ID','');bundle=os.environ.get(vars_prefix+'BUNDLE_ID','')
- if not appid.isdigit() or not bundle:raise ValueError('App Store app identity not configured')
+ app=record['app'];appid,bundle,locale=apple_identity(app)
  client=apple_client()
  versions=client.list(f'/v1/apps/{appid}/appStoreVersions?'+urlencode({'filter[platform]':'IOS'}))
  new_version=next_version(versions)
  files=load_batch(batch_dir,batch_dir/'manifest.json',record['manifestSha256'],record['batchId'],app)
- result=stage(client,files,appid,bundle,'en-US',record['batchId'],False,new_version)
+ result=stage(client,files,appid,bundle,locale,record['batchId'],False,new_version)
  if not apply:return result
- return stage(client,files,appid,bundle,'en-US',record['batchId'],True,new_version)
+ return stage(client,files,appid,bundle,locale,record['batchId'],True,new_version)
 
 def r2_transport():
  key=os.environ.pop('MARKETING_R2_WRITER_ACCESS_KEY_ID','');secret=os.environ.pop('MARKETING_R2_WRITER_SECRET_ACCESS_KEY','')

@@ -97,12 +97,6 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_MARKETING_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_MARKETING_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_MARKETING_PRIVATE_KEY }}
-          ASC_IWATCH_APP_ID: ${{ vars.ASC_IWATCH_APP_ID }}
-          ASC_IWATCH_BUNDLE_ID: ${{ vars.ASC_IWATCH_BUNDLE_ID }}
-          ASC_HOMESTEAD_APP_ID: ${{ vars.ASC_HOMESTEAD_APP_ID }}
-          ASC_HOMESTEAD_BUNDLE_ID: ${{ vars.ASC_HOMESTEAD_BUNDLE_ID }}
-          ASC_RENFO_APP_ID: ${{ vars.ASC_RENFO_APP_ID }}
-          ASC_RENFO_BUNDLE_ID: ${{ vars.ASC_RENFO_BUNDLE_ID }}
         run: |
           python scripts/marketing-screenshots/run_apple_delivery.py
   capture:

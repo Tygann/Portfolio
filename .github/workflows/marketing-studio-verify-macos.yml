@@ -1,0 +1,25 @@
+name: Verify hosted Xcode artifact tool
+on:
+  push:
+    branches: [marketing/private-screenshot-studio]
+    paths:
+      - '.github/workflows/marketing-studio-verify-macos.yml'
+permissions:
+  contents: read
+jobs:
+  inspect:
+    if: github.repository == 'Tygann/Portfolio' && github.ref == 'refs/heads/marketing/private-screenshot-studio'
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - name: Inspect installed Xcode tools without building or capturing
+        run: |
+          for app in /Applications/Xcode*.app; do
+            test -d "$app" || continue
+            path="$app/Contents/Developer"
+            echo "Developer directory: $path"
+            DEVELOPER_DIR="$path" xcodebuild -version
+            if DEVELOPER_DIR="$path" xcrun xcresulttool export attachments --help >/dev/null; then
+              echo "Attachment export available"
+            fi
+          done

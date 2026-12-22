@@ -30,6 +30,10 @@ DEVICE_IDS = {
     "ipad": {"iPad-Pro-13-inch-M5-12GB", "iPad-Pro-13-inch-M5-16GB"},
 }
 RUNTIME = "com.apple.CoreSimulator.SimRuntime.iOS-27-3"
+# Verified from current Apple workflow response and included Xcode version catalog.
+PINNED_XCODE = ("d94822c8-360c-4faa-aecc-d9d7be27a6f0", "Xcode 27.3", "27C47")
+RUNTIME_NAME = "iOS 27.3"
+DEFAULT_RUNTIME_NAME = "Latest from Selected Xcode (iOS 27.3)"
 MAX_ARTIFACT = 1024 * 1024 * 1024
 
 def require(value, message):
@@ -98,7 +102,8 @@ def config_rows(config, app):
     return rows
 
 def workflow_snapshot(client, app, row):
-    w=client.req("GET",f"/v1/ciWorkflows/{row['workflowId']}")["data"]
+    response=client.req("GET",f"/v1/ciWorkflows/{row['workflowId']}?include=repository,product,xcodeVersion,macOsVersion")
+    w=response["data"]
     require(w["id"]==row["workflowId"] and relation(w,"product")==row["productId"],"workflow/product mismatch")
     rid=relation(w,"repository")
     repo=client.req("GET",f"/v1/scmRepositories/{rid}")["data"]["attributes"]
@@ -108,15 +113,29 @@ def workflow_snapshot(client, app, row):
             ("branchStartCondition","tagStartCondition","pullRequestStartCondition","scheduledStartCondition")),
             "not dedicated manually triggered test-only workflow")
     require(not a.get("postActions"),"unexpected workflow post-actions")
+    manual=a.get("manualBranchStartCondition") or {}
+    source=manual.get("source") or {}
+    require(source.get("isAllMatch") is False and source.get("patterns")==[{"pattern":row["branch"],"isPrefix":False}]
+            and a.get("manualTagStartCondition") is None and a.get("manualPullRequestStartCondition") is None,
+            "workflow must allow only the exact manual branch")
+    require(relation(w,"xcodeVersion")==PINNED_XCODE[0],"workflow does not select the verified Xcode version")
+    xcode=singleton([x for x in response.get("included",[]) if x.get("type")=="ciXcodeVersions" and x.get("id")==PINNED_XCODE[0]],"missing verified Xcode version catalog")
+    xc=xcode["attributes"]
+    require((xc.get("name"),xc.get("version"))==PINNED_XCODE[1:],"selected Xcode name or build has changed")
     action=singleton(a["actions"],"expected exactly one action")
     require(action["actionType"]=="TEST" and action["platform"]=="IOS" and
             action["isRequiredToPass"] is True and action.get("buildDistributionAudience") is None and
             action.get("scheme")==row["scheme"],"not exact required iOS test-only scheme")
     tc=action["testConfiguration"]
     dest=singleton(tc["testDestinations"],"expected one exact destination")
-    require(dest["kind"]=="SIMULATOR" and dest["runtimeIdentifier"]==RUNTIME and
+    runtime=(dest.get("runtimeIdentifier"),dest.get("runtimeName"))
+    require(dest["kind"]=="SIMULATOR" and runtime in {(RUNTIME,RUNTIME_NAME),("default",DEFAULT_RUNTIME_NAME)} and
             dest["deviceTypeIdentifier"] in {"com.apple.CoreSimulator.SimDeviceType."+x for x in DEVICE_IDS[row["role"]]},
             "test action destination mismatch")
+    catalog=singleton([d for d in xc.get("testDestinations",[]) if d.get("kind")=="SIMULATOR" and
+                       d.get("deviceTypeIdentifier")==dest["deviceTypeIdentifier"]],"device is missing from pinned Xcode catalog")
+    require(any((r.get("runtimeIdentifier"),r.get("runtimeName"))==(RUNTIME,RUNTIME_NAME)
+                for r in catalog.get("availableRuntimes",[])),"pinned runtime is unavailable for selected device")
     # Fingerprint the exact action and all non-sensitive workflow settings; no raw environment values logged.
     snap_hash=hashv({"product":row["productId"],"repository":rid,"attributes":a,"xcodeVersion":relation(w,"xcodeVersion"),"macOsVersion":relation(w,"macOsVersion")})
     require(snap_hash==row["workflowFingerprint"],"workflow changed since manual no-post-actions verification")
@@ -153,28 +172,62 @@ def start(client,config,app,save,verify_head=verify_remote_head):
         require(UUID.fullmatch(data["id"]),"Apple did not return a run identifier")
         runs.append({"row":row,"sourceRefId":item["sourceRefId"],"runId":data["id"]})
         save(runs)
-        require(data["attributes"].get("sourceCommit",{}).get("commitSha")==row["sha"],"Apple started a different commit; do not retry automatically")
+        commit=(data["attributes"].get("sourceCommit") or {}).get("commitSha")
+        require(not commit or commit==row["sha"],"Apple started a different commit; do not retry automatically")
+        # Apple may return an empty sourceCommit in the queued POST response.
+        # Persist the returned run ID first, then authenticate nonempty commit on GET before using artifacts.
     return runs
 
-def match_run(client,run,wait=False):
+def test_result_artifact(artifacts,product,scheme,build_number,role):
+    """Apple also labels crash log, build-for-testing and aggregate bundles RESULT_BUNDLE."""
+    require(product in REPOS.values() and role in DEVICES and isinstance(scheme,str) and
+            type(build_number) is int and build_number>0,"invalid tested build identity")
+    filename=f"{product} Build {build_number} XCResult for {scheme} test-without-building on {DEVICES[role][0]} (default runtime).xcresult.zip"
+    result=singleton([a for a in artifacts if a["attributes"].get("fileType")=="RESULT_BUNDLE" and
+                      a["attributes"].get("fileName")==filename],"no unique native test-without-building XCResult artifact")
+    require(UUID.fullmatch(result["id"]) and type(result["attributes"].get("fileSize")) is int
+            and 0<result["attributes"]["fileSize"]<=MAX_ARTIFACT,"invalid native test artifact")
+    return result
+
+def verified_run_data(client,run):
+    """Check all available identity fields and wait on missing fields only while pending."""
     r=run["row"];runid=run["runId"]
     require(UUID.fullmatch(runid),"invalid run ID")
     data=client.req("GET",f"/v1/ciBuildRuns/{runid}?include=workflow,product,sourceBranchOrTag")["data"]
+    a=data["attributes"];pending=a.get("completionStatus") is None
+    require(data["id"]==runid,"Apple run identity mismatch")
+    def linked(name):
+        return ((data.get("relationships",{}).get(name) or {}).get("data") or {}).get("id")
+    actual=(linked("workflow"),linked("product"),linked("sourceBranchOrTag"),
+            (a.get("sourceCommit") or {}).get("commitSha"),a.get("isPullRequestBuild"),a.get("startReason"))
+    expected=(r["workflowId"],r["productId"],run["sourceRefId"],r["sha"],False,"MANUAL")
+    missing=False
+    for observed,wanted in zip(actual,expected):
+        if observed is None or observed=="":
+            require(pending,"completed Apple run missing identity proof")
+            missing=True
+        else:
+            require(type(observed) is type(wanted) and observed==wanted,"Apple run does not match pinned request")
+    # Do not hide a nonempty mismatch merely because another identity field is missing.
+    return None if missing else data
+
+def match_run(client,run,wait=False):
+    r=run["row"];runid=run["runId"]
+    data=verified_run_data(client,run)
+    if data is None:return None
     a=data["attributes"]
-    require(data["id"]==runid and relation(data,"workflow")==r["workflowId"] and
-            relation(data,"product")==r["productId"] and relation(data,"sourceBranchOrTag")==run["sourceRefId"]
-            and a["sourceCommit"]["commitSha"]==r["sha"] and a["isPullRequestBuild"] is False
-            and a["startReason"]=="MANUAL","Apple run does not match pinned request")
     if a.get("completionStatus") is None:return None
     require(a["completionStatus"]=="SUCCEEDED" and a.get("finishedDate"),"capture build did not succeed")
     require(not client.list(f"/v1/ciBuildRuns/{runid}/builds"),"unexpected App Store Connect build association")
     action=singleton(client.list(f"/v1/ciBuildRuns/{runid}/actions"),"capture run contained unexpected actions")
     aa=action["attributes"]
     require(aa["actionType"]=="TEST" and aa["completionStatus"]=="SUCCEEDED" and aa["isRequiredToPass"] is True,"test action did not pass")
+    product=client.req("GET",f"/v1/ciProducts/{r['productId']}")["data"]
+    require(product["id"]==r["productId"] and product["attributes"]["productType"]=="APP","invalid Apple product identity")
     artifacts=client.list(f"/v1/ciBuildActions/{action['id']}/artifacts")
-    result=singleton([x for x in artifacts if x["attributes"]["fileType"]=="RESULT_BUNDLE"],"no unique private XCResult artifact")
-    require(UUID.fullmatch(result["id"]) and isinstance(a["number"],int),"invalid Apple artifact or build number")
-    return {**run,"actionId":action["id"],"artifactId":result["id"],"buildNumber":a["number"]}
+    result=test_result_artifact(artifacts,product["attributes"]["name"],r["scheme"],a["number"],r["role"])
+    return {**run,"actionId":action["id"],"artifactId":result["id"],"artifactName":result["attributes"]["fileName"],
+            "artifactBytes":result["attributes"]["fileSize"],"buildNumber":a["number"]}
 
 def wait_all(client,runs,sleep=time.sleep,attempts=120):
     # Linux job waits on Apple; avoids holding a hosted macOS runner while simulators queue.
@@ -268,7 +321,7 @@ def import_all(client,config,app,runs,workspace):
         for n,record in enumerate(records):
             r=record["row"];work=temp/f"run-{n}";work.mkdir()
             a=client.req("GET",f"/v1/ciArtifacts/{record['artifactId']}")["data"]["attributes"]
-            require(a["fileType"]=="RESULT_BUNDLE","unexpected artifact type")
+            require(a["fileType"]=="RESULT_BUNDLE" and a["fileName"]==record["artifactName"] and a["fileSize"]==record["artifactBytes"],"unexpected artifact type, name or size")
             # Download host must be observed in authenticated Apple read and approved in config.
             client.download(a["downloadUrl"],work/"result.zip",a["fileSize"],set(config["artifactHosts"]))
             result=unpack_result(work/"result.zip",work/"unpacked")

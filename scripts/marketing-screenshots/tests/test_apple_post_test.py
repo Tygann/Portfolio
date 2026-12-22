@@ -72,6 +72,23 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(data['members'],['iWatch Build 190 Logs for iWatch-MarketingCapture test-without-building on iPad Pro 13-inch (M5)/ci_post_xcodebuild.log'])
         bad=dict(policy,members=['{product.__class__}/bad']);
         with self.assertRaises(ValueError):expand_log_policy(bad,product='iWatch',build=190,scheme='iWatch-MarketingCapture',device='iPad Pro 13-inch (M5)')
+    def test_authenticated_log_receipt_expands_member_template_on_retrieval(self):
+        from unittest.mock import Mock
+        _,run=sample()
+        record=packet();run['row']['role']='ipad';run['row']['appearance']='dark';run['buildNumber']=191
+        product='iWatch';scheme=run['row']['scheme'];device=DEVICES['ipad'][0]
+        template='{product} Build {build} Logs for {scheme} test-without-building on {device} (default runtime).zip'
+        policy={'format':'zip','fileNameTemplate':template,'members':[template[:-4]+'/ci_post_xcodebuild.log']}
+        name=template.format(product=product,build=191,scheme=scheme,device=device)
+        log=io.BytesIO();receipt=receipt_fields(record,run,b'archive')
+        with zipfile.ZipFile(log,'w') as z:z.writestr(name[:-4]+'/ci_post_xcodebuild.log',encode_receipt(receipt))
+        data=log.getvalue();attrs={'fileType':'LOG_BUNDLE','fileName':name,'fileSize':len(data),'downloadUrl':'https://cvws.icloud-content.com/example'}
+        c=Mock();c.req.side_effect=[{'data':{'id':run['row']['productId'],'attributes':{'productType':'APP','name':product}}},{'data':{'attributes':attrs}}]
+        c.list.return_value=[{'id':U(701),'attributes':attrs}]
+        c.download.side_effect=lambda url,path,size,hosts:path.write_bytes(data)
+        with tempfile.TemporaryDirectory() as d:
+            actual,logid=authenticated_log_receipt(c,{'postTestLogPolicy':policy,'artifactHosts':['cvws.icloud-content.com']},record,run,Path(d))
+        self.assertEqual(actual,receipt);self.assertEqual(logid,U(701))
     def test_native_inventory_archive_traversal(self):
         b=io.BytesIO()
         with zipfile.ZipFile(b,"w") as z:z.writestr("../escape","bad")

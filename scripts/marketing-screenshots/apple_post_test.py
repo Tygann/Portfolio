@@ -296,6 +296,7 @@ def authenticated_log_receipt(client,config,record,run,work):
             and type(a["fileSize"]) is int and 0<a["fileSize"]<=MAX_LOG,"unexpected Apple log artifact identity or size")
     path=work/"apple-log"
     client.download(a["downloadUrl"],path,a["fileSize"],set(config["artifactHosts"]))
+    policy=expand_log_policy(policy,product=product["attributes"]["name"],build=run["buildNumber"],scheme=run["row"]["scheme"],device=DEVICES[run["row"]["role"]][0])
     return parse_receipts(log_texts(path.read_bytes(),policy),record,run),artifact["id"]
 
 def receive_all(client,t,config,record,runs,workspace):

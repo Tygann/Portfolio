@@ -262,7 +262,34 @@ def run_proof(t,client,config,rid,runid,execute):
     if run is None:return None
     record={'requestId':rid,'app':'iwatch','macOSBuild':config['macOSObservation']['build'],'proofWorkflowId':run['row']['workflowId'],'proofProductId':run['row']['productId']}
     ready=wait_post(client,t,record,[run]);require(len(ready)==1,'expected exactly one completed native iPad action')
-    run=ready[0];expected=identity(record,run)
+    return finish_proof(t,client,config,rid,runid,ready[0])
+
+class ReadOnlyProofClient:
+    def __init__(self,client):self.client=client
+    def req(self,method,path,body=None):
+        require(method=='GET' and body is None,'proof recovery forbids Apple mutations')
+        return self.client.req(method,path)
+    def list(self,path):return self.client.list(path)
+    def download(self,*args):return self.client.download(*args)
+
+def recover_proof(t,client,config,rid,original_runid):
+    row=validate_config(config)
+    require(re.fullmatch(r'[0-9]{1,30}',original_runid or ''),'invalid original proof owner')
+    marker={'schemaVersion':1,'proofId':rid,'githubRunId':original_runid,'configSha256':hashv(config)}
+    require(t.read(proof_path(rid,'claim'),16384)==canonical(marker),'original proof owner or configuration mismatch')
+    saved=json.loads(t.read(proof_path(rid,'started'),65536))
+    require(set(saved)=={'claim','run'} and saved['claim']==marker,'original proof journal mismatch')
+    run=saved['run']
+    require(set(run)=={'row','runId','sourceRefId'} and run['row']==row and UUID.fullmatch(run['runId']) and UUID.fullmatch(run['sourceRefId']),'original proof run mismatch')
+    require(t.read(f'/{BUCKET}/studio/requests/{rid}.json',65536,optional=True) is None and t.read(f'/{BUCKET}/studio/results/{rid}/claim.json',16384,optional=True) is None,'proof ID overlaps existing Studio request')
+    pc=ReadOnlyProofClient(client)
+    ready=verify_post_run(pc,run,require_complete=True)
+    require(ready is not None,'original proof Apple action incomplete')
+    return finish_proof(t,pc,config,rid,original_runid,ready)
+
+def finish_proof(t,client,config,rid,runid,run):
+    record={'requestId':rid,'app':'iwatch','macOSBuild':config['macOSObservation']['build'],'proofWorkflowId':run['row']['workflowId'],'proofProductId':run['row']['productId']}
+    expected=identity(record,run)
     lease=json.loads(t.read(lease_path(run['runId']),16384))
     require(lease['identity']==expected and lease['objectPath']==native_path(rid,run['runId']),'private Apple proof lease mismatch')
     with tempfile.TemporaryDirectory(prefix='apple-native-proof-',dir=os.environ.get('RUNNER_TEMP')) as td:
@@ -415,12 +442,17 @@ def main():
     client=CloudClient(token_factory())
     execute=os.environ.get('EXECUTE')=='true'
     if os.environ.get('DISCOVER_LOG_POLICY')=='true':
-        require(not execute,'read-only log policy discovery cannot start a proof')
+        require(not execute and not os.environ.get('RECOVER_FROM_RUN'),'read-only log policy discovery cannot start or recover a proof')
         result=run_discovery(client,json.loads(os.environ['ASC_NATIVE_POST_TEST_DISCOVERY_CONFIG']))
         print(json.dumps(result,sort_keys=True));return
     t=Transport(os.environ['MARKETING_R2_WRITER_ACCESS_KEY_ID'],os.environ['MARKETING_R2_WRITER_SECRET_ACCESS_KEY'])
     config=json.loads(os.environ['ASC_NATIVE_POST_TEST_PROOF_CONFIG'])
-    result=run_proof(t,client,config,os.environ['PROOF_ID'],os.environ['GITHUB_RUN_ID'],execute)
+    recover=os.environ.get('RECOVER_FROM_RUN','')
+    if recover:
+        require(not execute,'proof recovery cannot start an Apple build')
+        result=recover_proof(t,client,config,os.environ['PROOF_ID'],recover)
+    else:
+        result=run_proof(t,client,config,os.environ['PROOF_ID'],os.environ['GITHUB_RUN_ID'],execute)
     print('Verified one iWatch iPad native proof; no batch or delivery.' if result else 'Verified one iWatch iPad proof plan; no Apple start.')
 
 if __name__=='__main__':

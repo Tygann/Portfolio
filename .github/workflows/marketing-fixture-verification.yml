@@ -1,0 +1,29 @@
+name: Verify private marketing fixture writer
+on:
+  push:
+    branches: [marketing/private-screenshot-studio]
+    paths:
+      - '.github/workflows/marketing-fixture-verification.yml'
+      - 'scripts/marketing-screenshots/fixture_transport.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/marketing/private-screenshot-studio' && github.repository == 'Tygann/Portfolio'
+    environment: marketing-fixtures
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Offline fixture transport tests
+        working-directory: scripts/marketing-screenshots
+        run: python3 -m unittest discover -s tests -p test_fixture_transport.py
+      - name: Verify scoped writer and immutable existing fixture read-back
+        working-directory: scripts/marketing-screenshots
+        env:
+          MARKETING_R2_WRITER_ACCESS_KEY_ID: ${{ secrets.MARKETING_R2_WRITER_ACCESS_KEY_ID }}
+          MARKETING_R2_WRITER_SECRET_ACCESS_KEY: ${{ secrets.MARKETING_R2_WRITER_SECRET_ACCESS_KEY }}
+        run: |
+          python3 fixture_transport.py iwatch verify-existing 97d374ddd7d0b69e3834a993f95db63914510e0d5091b6a6813aee0083c201db
+          python3 fixture_transport.py renfo verify-existing 149b097b2f26701a2dd405164fd2cfc3eb7a4d304332b993364cc7900d6a3e12

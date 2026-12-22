@@ -1,0 +1,70 @@
+{
+  "app": "Renfo",
+  "pixel_size": [
+    1398,
+    2034
+  ],
+  "web_widths": [
+    360,
+    720,
+    1398
+  ],
+  "theme": {
+    "base": "#C4D6AE",
+    "glow": "#C4A590",
+    "ink": "#252E20",
+    "accent": "#6D281C",
+    "gradient": "top-to-bottom",
+    "headline_font": "Inter Display Bold",
+    "headline_layout": "center-above-device",
+    "gradient_stops": [
+      [
+        0,
+        "#C4D6AE"
+      ],
+      [
+        0.224,
+        "#C4D6AE"
+      ],
+      [
+        0.38,
+        "#C3C9A5"
+      ],
+      [
+        0.5,
+        "#C4BB9C"
+      ],
+      [
+        0.65,
+        "#C5AD95"
+      ],
+      [
+        0.81,
+        "#C4A590"
+      ],
+      [
+        1,
+        "#C4A590"
+      ]
+    ]
+  },
+  "orientation": "portrait",
+  "review_icon": "renfo-icon.png",
+  "shots": [
+    {
+      "id": "list",
+      "label": "Festival List",
+      "headline": "Festival List"
+    },
+    {
+      "id": "sort",
+      "label": "Smart Sorting",
+      "headline": "Smart Sorting"
+    },
+    {
+      "id": "cards",
+      "label": "Festival Cards",
+      "headline": "Festival Cards"
+    }
+  ]
+}

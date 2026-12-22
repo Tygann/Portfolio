@@ -1,0 +1,48 @@
+name: Verify private Studio website batches
+on:
+  push:
+    branches: [marketing/private-screenshot-studio]
+    paths:
+      - '.github/workflows/marketing-studio-verify-batches.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'Tygann/Portfolio' && github.ref == 'refs/heads/marketing/private-screenshot-studio'
+    environment: marketing-fixtures
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: workflow
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 2f8b1825ad28324cf0282d5f49fea89907cd0e42
+          path: portfolio
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: portfolio/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r workflow/scripts/marketing-screenshots/requirements.txt
+      - working-directory: portfolio
+        run: npm ci
+      - working-directory: portfolio
+        run: npx playwright install --with-deps chromium firefox webkit
+      - name: Test offline contracts
+        run: |
+          cd workflow/scripts/marketing-screenshots
+          python -m unittest discover -s tests -p 'test_verify_private_batches.py'
+          python -m unittest discover -s tests -p 'test_runner_state.py'
+          python -m unittest discover -s tests -p 'test_hosted_job.py'
+      - name: Verify approved R2 assets and run complete site checks without publishing
+        env:
+          MARKETING_R2_WRITER_ACCESS_KEY_ID: ${{ secrets.MARKETING_R2_WRITER_ACCESS_KEY_ID }}
+          MARKETING_R2_WRITER_SECRET_ACCESS_KEY: ${{ secrets.MARKETING_R2_WRITER_SECRET_ACCESS_KEY }}
+        run: python workflow/scripts/marketing-screenshots/verify_private_batches.py --repo portfolio

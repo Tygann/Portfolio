@@ -1,0 +1,65 @@
+{
+  "app": "Renfo",
+  "pixel_size": [
+    2853,
+    2007
+  ],
+  "web_widths": [
+    720,
+    1400,
+    2853
+  ],
+  "theme": {
+    "base": "#C4D6AE",
+    "glow": "#C4A590",
+    "ink": "#252E20",
+    "accent": "#6D281C",
+    "gradient": "top-to-bottom",
+    "headline_font": "Inter Display Bold",
+    "headline_layout": "center-above-device",
+    "gradient_stops": [
+      [
+        0,
+        "#C4D6AE"
+      ],
+      [
+        0.224,
+        "#C4D6AE"
+      ],
+      [
+        0.38,
+        "#C3C9A5"
+      ],
+      [
+        0.5,
+        "#C4BB9C"
+      ],
+      [
+        0.65,
+        "#C5AD95"
+      ],
+      [
+        0.81,
+        "#C4A590"
+      ],
+      [
+        1,
+        "#C4A590"
+      ]
+    ]
+  },
+  "orientation": "landscape",
+  "review_icon": "renfo-icon.png",
+  "shots": [
+    {
+      "id": "explore",
+      "label": "Explore Festivals",
+      "headline": "Explore Festivals"
+    },
+    {
+      "id": "details",
+      "label": "Festival Details",
+      "headline": "Festival Details"
+    }
+  ]
+}

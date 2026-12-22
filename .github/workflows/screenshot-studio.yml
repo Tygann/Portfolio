@@ -1,0 +1,190 @@
+name: Screenshot Studio
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: Private immutable Screenshot Studio request ID
+        required: true
+        type: string
+      execute:
+        description: Deliver only after explicit owner approval; defaults to verify-only
+        type: boolean
+        required: false
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: screenshot-studio
+  cancel-in-progress: false
+jobs:
+  intake:
+    if: github.repository == 'Tygann/Portfolio' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: marketing-fixtures
+    outputs:
+      action: ${{ steps.request.outputs.action }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r scripts/marketing-screenshots/requirements.txt
+      - name: Validate owner request identity
+        id: request
+        env:
+          REQUEST_ID: ${{ inputs.request_id }}
+          MARKETING_R2_WRITER_ACCESS_KEY_ID: ${{ secrets.MARKETING_R2_WRITER_ACCESS_KEY_ID }}
+          MARKETING_R2_WRITER_SECRET_ACCESS_KEY: ${{ secrets.MARKETING_R2_WRITER_SECRET_ACCESS_KEY }}
+        run: |
+          action=$(python scripts/marketing-screenshots/hosted_job.py "$REQUEST_ID" --repo "$GITHUB_WORKSPACE" --inspect)
+          case "$action" in website|appstore|capture) ;; *) exit 65 ;; esac
+          echo "action=$action" >> "$GITHUB_OUTPUT"
+  website:
+    needs: intake
+    if: needs.intake.outputs.action == 'website'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: marketing-fixtures
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r scripts/marketing-screenshots/requirements.txt
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - name: Verify or deliver exact approved Website files
+        env:
+          REQUEST_ID: ${{ inputs.request_id }}
+          EXECUTE: ${{ inputs.execute }}
+          MARKETING_R2_WRITER_ACCESS_KEY_ID: ${{ secrets.MARKETING_R2_WRITER_ACCESS_KEY_ID }}
+          MARKETING_R2_WRITER_SECRET_ACCESS_KEY: ${{ secrets.MARKETING_R2_WRITER_SECRET_ACCESS_KEY }}
+        run: |
+          args=()
+          if [ "$EXECUTE" = true ]; then args+=(--execute); fi
+          python scripts/marketing-screenshots/hosted_job.py "$REQUEST_ID" --repo "$GITHUB_WORKSPACE" "${args[@]}"
+  appstore:
+    needs: intake
+    if: needs.intake.outputs.action == 'appstore'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: marketing-fixtures
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r scripts/marketing-screenshots/requirements.txt 'PyJWT[crypto]==2.10.1'
+      - name: Verify or stage exact approved App Store screenshots
+        env:
+          REQUEST_ID: ${{ inputs.request_id }}
+          EXECUTE: ${{ inputs.execute }}
+          MARKETING_R2_WRITER_ACCESS_KEY_ID: ${{ secrets.MARKETING_R2_WRITER_ACCESS_KEY_ID }}
+          MARKETING_R2_WRITER_SECRET_ACCESS_KEY: ${{ secrets.MARKETING_R2_WRITER_SECRET_ACCESS_KEY }}
+          ASC_KEY_ID: ${{ secrets.ASC_MARKETING_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_MARKETING_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_MARKETING_PRIVATE_KEY }}
+        run: |
+          python scripts/marketing-screenshots/run_apple_delivery.py
+  capture:
+    needs: intake
+    if: needs.intake.outputs.action == 'capture'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    environment: marketing-fixtures
+    steps:
+      - name: Require verified capture configuration
+        env:
+          ENABLE: ${{ vars.ASC_CAPTURE_ENABLED }}
+        run: |
+          test "$ENABLE" = true || { echo 'Hosted capture integration remains disabled until verified.'; exit 65; }
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r scripts/marketing-screenshots/requirements.txt 'PyJWT[crypto]==2.10.1'
+      - name: Preflight or dispatch and wait for Apple test-only matrix
+        env:
+          REQUEST_ID: ${{ inputs.request_id }}
+          EXECUTE: ${{ inputs.execute }}
+          CAPTURE_PHASE: dispatch
+          ASC_CAPTURE_CONFIG: ${{ vars.ASC_CAPTURE_CONFIG }}
+          MARKETING_R2_WRITER_ACCESS_KEY_ID: ${{ secrets.MARKETING_R2_WRITER_ACCESS_KEY_ID }}
+          MARKETING_R2_WRITER_SECRET_ACCESS_KEY: ${{ secrets.MARKETING_R2_WRITER_SECRET_ACCESS_KEY }}
+          ASC_KEY_ID: ${{ secrets.ASC_CAPTURE_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_CAPTURE_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_CAPTURE_PRIVATE_KEY }}
+        run: python scripts/marketing-screenshots/capture_hosted.py
+  capture-import:
+    needs: capture
+    if: inputs.execute && vars.ASC_CAPTURE_ENABLED == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 15
+    environment: marketing-fixtures
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Require independently verified XCResult exporter runtime
+        env:
+          EXPECTED_XCODE: ${{ vars.ASC_CAPTURE_XCODE_VERSION }}
+          DEVELOPER_DIR: ${{ vars.ASC_CAPTURE_DEVELOPER_DIR }}
+        run: |
+          test -n "$EXPECTED_XCODE" && test -n "$DEVELOPER_DIR"
+          test "$(xcodebuild -version | head -n 1)" = "$EXPECTED_XCODE"
+          xcrun xcresulttool export attachments --help >/dev/null
+      - run: python -m pip install -r scripts/marketing-screenshots/requirements.txt 'PyJWT[crypto]==2.10.1'
+      - name: Retrieve private Apple artifacts and transfer verified native PNGs
+        env:
+          REQUEST_ID: ${{ inputs.request_id }}
+          EXECUTE: ${{ inputs.execute }}
+          CAPTURE_PHASE: import
+          ASC_CAPTURE_CONFIG: ${{ vars.ASC_CAPTURE_CONFIG }}
+          DEVELOPER_DIR: ${{ vars.ASC_CAPTURE_DEVELOPER_DIR }}
+          MARKETING_R2_WRITER_ACCESS_KEY_ID: ${{ secrets.MARKETING_R2_WRITER_ACCESS_KEY_ID }}
+          MARKETING_R2_WRITER_SECRET_ACCESS_KEY: ${{ secrets.MARKETING_R2_WRITER_SECRET_ACCESS_KEY }}
+          ASC_KEY_ID: ${{ secrets.ASC_CAPTURE_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_CAPTURE_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_CAPTURE_PRIVATE_KEY }}
+        run: python scripts/marketing-screenshots/capture_hosted.py
+  capture-render:
+    needs: capture-import
+    if: inputs.execute && vars.ASC_CAPTURE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: marketing-fixtures
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r scripts/marketing-screenshots/requirements.txt
+      - name: Render exact verified native captures and commit private review batch
+        env:
+          REQUEST_ID: ${{ inputs.request_id }}
+          EXECUTE: ${{ inputs.execute }}
+          CAPTURE_PHASE: render
+          ASC_CAPTURE_CONFIG: ${{ vars.ASC_CAPTURE_CONFIG }}
+          MARKETING_R2_WRITER_ACCESS_KEY_ID: ${{ secrets.MARKETING_R2_WRITER_ACCESS_KEY_ID }}
+          MARKETING_R2_WRITER_SECRET_ACCESS_KEY: ${{ secrets.MARKETING_R2_WRITER_SECRET_ACCESS_KEY }}
+        run: python scripts/marketing-screenshots/capture_hosted.py

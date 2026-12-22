@@ -1,0 +1,45 @@
+{
+  "app": "iWatch",
+  "pixel_size": [
+    2853,
+    2007
+  ],
+  "web_widths": [
+    360,
+    720,
+    2853
+  ],
+  "theme": {
+    "base": "#01ADFF",
+    "glow": "#0091FE",
+    "ink": "#FAF6FF",
+    "accent": "#DDC5FF",
+    "gradient": "top-to-bottom",
+    "headline_font": "Inter Display Bold",
+    "headline_layout": "center-above-device"
+  },
+  "xcresult": {
+    "test_class": "MarketingCaptureUITests",
+    "test_method": "testCaptureFiveScreens",
+    "prefix": "iwatch-marketing"
+  },
+  "shots": [
+    {
+      "id": "shows",
+      "label": "Shows",
+      "headline": "See What’s Next."
+    },
+    {
+      "id": "episode-progress",
+      "label": "Episode Progress",
+      "headline": "Track Every Episode."
+    },
+    {
+      "id": "movie-details",
+      "label": "Movie Details",
+      "headline": "Know Where to Watch."
+    }
+  ],
+  "review_icon": "iwatch-icon.png",
+  "orientation": "landscape"
+}

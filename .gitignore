@@ -6,3 +6,8 @@ test-results/
 playwright-report/
 dist/
 .astro/
+
+# Marketing screenshot tool inputs, caches and review outputs belong outside Git.
+.marketing-screenshots-private/
+scripts/marketing-screenshots/__pycache__/
+scripts/marketing-screenshots/tests/__pycache__/

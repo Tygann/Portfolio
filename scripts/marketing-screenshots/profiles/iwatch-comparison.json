@@ -1,0 +1,170 @@
+{
+  "app": "iWatch",
+  "title": "Marketing Screenshot Comparison",
+  "subtitle": "APP STORE  •  3 DEVICE GALLERIES  /  5 SCREENS",
+  "metric_subtitle": "APP STORE  •  4 DISPLAYS  /  5 SCREENS",
+  "colors": {
+    "background": "#101722",
+    "ink": "#F4F8FF",
+    "accent": "#C0D3E8",
+    "gallery_header": "#1F2D40",
+    "edge": "#232E40",
+    "panel": "#16202F",
+    "rule": "#2A3749",
+    "caption": "#B6C8DD"
+  },
+  "scenes": [
+    {
+      "id": "shows",
+      "label": "Shows"
+    },
+    {
+      "id": "episode-progress",
+      "label": "Episode Progress"
+    },
+    {
+      "id": "movie-watchlist",
+      "label": "Movies Watchlist"
+    },
+    {
+      "id": "search",
+      "label": "Search"
+    },
+    {
+      "id": "movie-details",
+      "label": "Movie Details"
+    }
+  ],
+  "inputs": {
+    "iphone": {
+      "width": 1206,
+      "height": 2622,
+      "height_cap": 1380,
+      "scene_ids": [
+        "shows",
+        "episode-progress",
+        "movie-watchlist",
+        "search",
+        "movie-details"
+      ]
+    },
+    "duo-inner": {
+      "width": 2853,
+      "height": 2007,
+      "height_cap": 660,
+      "legacy_device": "iPhone Duo",
+      "scene_ids": [
+        "shows",
+        "episode-progress",
+        "movie-details"
+      ]
+    },
+    "duo-outer": {
+      "width": 1398,
+      "height": 2034,
+      "height_cap": 1130,
+      "legacy_device": "iPhone Duo",
+      "scene_ids": [
+        "movie-watchlist",
+        "search"
+      ]
+    },
+    "ipad": {
+      "width": 2752,
+      "height": 2064,
+      "height_cap": 660,
+      "legacy_device": "iPad Pro 13-inch",
+      "scene_ids": [
+        "shows",
+        "episode-progress",
+        "movie-watchlist",
+        "search",
+        "movie-details"
+      ]
+    }
+  },
+  "galleries": [
+    {
+      "id": "iphone",
+      "name": "iPhone 18 Pro",
+      "mode": "Portrait · Black",
+      "symbol": "iphone.gen3",
+      "sources": [
+        "iphone",
+        "iphone",
+        "iphone",
+        "iphone",
+        "iphone"
+      ],
+      "caps": [
+        1380,
+        1380,
+        1380,
+        1380,
+        1380
+      ],
+      "scene_ids": [
+        "shows",
+        "episode-progress",
+        "movie-watchlist",
+        "search",
+        "movie-details"
+      ]
+    },
+    {
+      "id": "duo-mixed",
+      "name": "iPhone Duo",
+      "mode": "Folded & Unfolded · Night Sky",
+      "symbol": "iphone.duo",
+      "sources": [
+        "duo-inner",
+        "duo-inner",
+        "duo-outer",
+        "duo-outer",
+        "duo-inner"
+      ],
+      "caps": [
+        660,
+        660,
+        840,
+        840,
+        660
+      ],
+      "scene_ids": [
+        "shows",
+        "episode-progress",
+        "movie-watchlist",
+        "search",
+        "movie-details"
+      ]
+    },
+    {
+      "id": "ipad",
+      "name": "iPad Pro 13-inch (M5)",
+      "mode": "Landscape · Space Black",
+      "symbol": "ipad.gen2",
+      "sources": [
+        "ipad",
+        "ipad",
+        "ipad",
+        "ipad",
+        "ipad"
+      ],
+      "caps": [
+        660,
+        660,
+        660,
+        660,
+        660
+      ],
+      "scene_ids": [
+        "shows",
+        "episode-progress",
+        "movie-watchlist",
+        "search",
+        "movie-details"
+      ]
+    }
+  ],
+  "require_same_five_scenes": true
+}

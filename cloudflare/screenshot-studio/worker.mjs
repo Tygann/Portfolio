@@ -1,6 +1,7 @@
 import { page, client, styles } from './ui.mjs';
+import { authRoute,authenticated,signInResponse } from './auth.mjs';
 const APPS=['iwatch','homestead','renfo'], HEX=/^[0-9a-f]{64}$/;
-const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-frame-options':'DENY','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"};
+const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-frame-options':'DENY','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"};
 const reply=(data,status=200,type='application/json')=>new Response(type==='application/json'?JSON.stringify(data):data,{status,headers:{...headers,'content-type':type}});
 const fail=(message,status)=>reply({error:message},status);
 const sha=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,'0')).join('');
@@ -15,7 +16,6 @@ async function manifest(bucket,app,id) {
 }
 async function readJSON(bucket,key) {const o=await bucket.get(key);return o&&o.size<=1024*1024?JSON.parse(await o.text()):null;}
 async function listKeys(bucket,prefix) {let keys=[], cursor;do {const o=await bucket.list({prefix,cursor,limit:1000});keys.push(...o.objects.map(x=>x.key));cursor=o.truncated?o.cursor:undefined;}while(cursor&&keys.length<10000);return keys;}
-async function authorize(request,env,ctx) {if(!env.STUDIO_HOST||!env.ACCESS_AUD||!env.OWNER_EMAIL||new URL(request.url).hostname!==env.STUDIO_HOST||ctx?.access?.aud!==env.ACCESS_AUD)return false;try{return (await ctx.access.getIdentity())?.email?.toLowerCase()===env.OWNER_EMAIL.toLowerCase();}catch{return false;}}
 const statusKey=(app,batch)=>'studio/state/'+app+'/'+batch+'/approval.json';
 async function requestAction(req,env,ctx) {
   if(req.headers.get('origin')!==new URL(req.url).origin||req.headers.get('content-type')!=='application/json')return fail('Invalid request origin or type',403);
@@ -46,8 +46,9 @@ async function requestAction(req,env,ctx) {
   return reply(result?record:await readJSON(bucket,key),202);
 }
 export default {async fetch(request,env,ctx){
-  if(!await authorize(request,env,ctx))return fail('Authentication required',401);
-  try{const path=new URL(request.url).pathname,b=env.STUDIO_BUCKET;
+  try{const auth=await authRoute(request,env);if(auth)return auth;
+  const path=new URL(request.url).pathname,b=env.STUDIO_BUCKET;
+  if(!await authenticated(request,env)){if(request.method==='GET'&&(path==='/'||APPS.some(a=>path==='/'+a)))return signInResponse(request,env);return fail('Authentication required',401);}
   if(request.method==='POST'&&path==='/api/requests')return requestAction(request,env,ctx);
   if(request.method!=='GET')return fail('Method not allowed',405);
   if(path==='/'||APPS.some(a=>path==='/'+a))return reply(page,200,'text/html; charset=utf-8');

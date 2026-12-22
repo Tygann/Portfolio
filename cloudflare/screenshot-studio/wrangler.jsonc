@@ -7,5 +7,5 @@
   "preview_urls": false,
   "observability": { "enabled": true, "traces": { "enabled": true } },
   "r2_buckets": [{ "binding": "STUDIO_BUCKET", "bucket_name": "marketing-fixtures" }],
-  "vars": { "STUDIO_HOST": "screenshots.tylerkeegan.com", "ACCESS_AUD": "", "OWNER_EMAIL": "" }
+  "vars": { "STUDIO_HOST": "screenshots.tylerkeegan.com", "GITHUB_CLIENT_ID": "Ov23liu3CWbDD5FNwiZP", "GITHUB_OWNER_ID": "125503851" }
 }

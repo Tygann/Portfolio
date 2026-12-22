@@ -1,0 +1,92 @@
+{
+  "app": "Renfo",
+  "pixel_size": [
+    1206,
+    2622
+  ],
+  "web_widths": [
+    360,
+    720,
+    1206
+  ],
+  "theme": {
+    "base": "#C4D6AE",
+    "glow": "#C4A590",
+    "ink": "#252E20",
+    "accent": "#6D281C",
+    "gradient": "top-to-bottom",
+    "headline_font": "Inter Display Bold",
+    "headline_layout": "center-above-device",
+    "gradient_stops": [
+      [
+        0,
+        "#C4D6AE"
+      ],
+      [
+        0.224,
+        "#C4D6AE"
+      ],
+      [
+        0.38,
+        "#C3C9A5"
+      ],
+      [
+        0.5,
+        "#C4BB9C"
+      ],
+      [
+        0.65,
+        "#C5AD95"
+      ],
+      [
+        0.81,
+        "#C4A590"
+      ],
+      [
+        1,
+        "#C4A590"
+      ]
+    ]
+  },
+  "orientation": "portrait",
+  "review_icon": "renfo-icon.png",
+  "shots": [
+    {
+      "id": "explore",
+      "label": "Explore Festivals",
+      "headline": "Explore Festivals"
+    },
+    {
+      "id": "list",
+      "label": "Festival List",
+      "headline": "Festival List"
+    },
+    {
+      "id": "details",
+      "label": "Festival Details",
+      "headline": "Festival Details"
+    },
+    {
+      "id": "sort",
+      "label": "Smart Sorting",
+      "headline": "Smart Sorting"
+    },
+    {
+      "id": "cards",
+      "label": "Festival Cards",
+      "headline": "Festival Cards"
+    }
+  ],
+  "portrait_preset": "iphone-18-pro-portrait",
+  "portrait_layout": {
+    "shadow_offset": [
+      18,
+      12
+    ],
+    "shadow_alpha": 95,
+    "shadow_blur": 39,
+    "headline_size": 0.072,
+    "headline_width": 0.84,
+    "headline_top": 0.071
+  }
+}

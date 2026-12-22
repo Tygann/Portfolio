@@ -1,0 +1,67 @@
+{
+  "app": "iWatch",
+  "pixel_size": [
+    1206,
+    2622
+  ],
+  "web_widths": [
+    360,
+    720,
+    1206
+  ],
+  "theme": {
+    "base": "#01ADFF",
+    "glow": "#0091FE",
+    "ink": "#FAF6FF",
+    "accent": "#DDC5FF",
+    "gradient": "top-to-bottom",
+    "headline_font": "Inter Display Bold",
+    "headline_layout": "center-above-device"
+  },
+  "xcresult": {
+    "test_class": "MarketingCaptureUITests",
+    "test_method": "testCaptureFiveScreens",
+    "prefix": "iwatch-marketing"
+  },
+  "shots": [
+    {
+      "id": "shows",
+      "label": "Shows",
+      "headline": "See What’s Next."
+    },
+    {
+      "id": "episode-progress",
+      "label": "Episode Progress",
+      "headline": "Track Every Episode."
+    },
+    {
+      "id": "movie-watchlist",
+      "label": "Movies Watchlist",
+      "headline": "Save Movies for Later."
+    },
+    {
+      "id": "search",
+      "label": "Search",
+      "headline": "Discover Movies and Shows."
+    },
+    {
+      "id": "movie-details",
+      "label": "Movie Details",
+      "headline": "Know Where to Watch."
+    }
+  ],
+  "review_icon": "iwatch-icon.png",
+  "portrait_layout": {
+    "shadow_offset": [
+      0,
+      0
+    ],
+    "shadow_alpha": 0,
+    "shadow_blur": 0,
+    "headline_size": 0.082,
+    "headline_width": 0.87,
+    "center_headline": true
+  },
+  "portrait_preset": "iphone-18-pro-portrait",
+  "orientation": "portrait"
+}

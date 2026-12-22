@@ -1,0 +1,166 @@
+{
+  "app": "Renfo",
+  "require_same_five_scenes": true,
+  "title": "Marketing Screenshot Comparison",
+  "subtitle": "APP STORE  •  3 DEVICE GALLERIES  /  5 SCENES",
+  "colors": {
+    "background": "#211B15",
+    "ink": "#FBF2DF",
+    "accent": "#E6BD72",
+    "gallery_header": "#392720",
+    "edge": "#614939",
+    "panel": "#2D251D",
+    "rule": "#594836",
+    "caption": "#F4D8AE"
+  },
+  "scenes": [
+    {
+      "id": "explore",
+      "label": "Explore Festivals"
+    },
+    {
+      "id": "list",
+      "label": "Festival List"
+    },
+    {
+      "id": "details",
+      "label": "Festival Details"
+    },
+    {
+      "id": "sort",
+      "label": "Smart Sorting"
+    },
+    {
+      "id": "cards",
+      "label": "Festival Cards"
+    }
+  ],
+  "inputs": {
+    "iphone": {
+      "width": 1206,
+      "height": 2622,
+      "height_cap": 1360,
+      "scene_ids": [
+        "explore",
+        "list",
+        "details",
+        "sort",
+        "cards"
+      ]
+    },
+    "duo-outer": {
+      "width": 1398,
+      "height": 2034,
+      "height_cap": 830,
+      "scene_ids": [
+        "list",
+        "sort",
+        "cards"
+      ]
+    },
+    "duo-inner": {
+      "width": 2853,
+      "height": 2007,
+      "height_cap": 650,
+      "scene_ids": [
+        "explore",
+        "details"
+      ]
+    },
+    "ipad": {
+      "width": 2752,
+      "height": 2064,
+      "height_cap": 610,
+      "scene_ids": [
+        "explore",
+        "list",
+        "details",
+        "sort",
+        "cards"
+      ]
+    }
+  },
+  "galleries": [
+    {
+      "id": "iphone",
+      "sources": [
+        "iphone",
+        "iphone",
+        "iphone",
+        "iphone",
+        "iphone"
+      ],
+      "caps": [
+        1360,
+        1360,
+        1360,
+        1360,
+        1360
+      ],
+      "scene_ids": [
+        "explore",
+        "list",
+        "details",
+        "sort",
+        "cards"
+      ],
+      "name": "iPhone 18 Pro",
+      "mode": "Portrait · Black",
+      "symbol": "iphone.gen3"
+    },
+    {
+      "id": "duo-mixed",
+      "sources": [
+        "duo-inner",
+        "duo-outer",
+        "duo-inner",
+        "duo-outer",
+        "duo-outer"
+      ],
+      "caps": [
+        650,
+        830,
+        650,
+        830,
+        830
+      ],
+      "scene_ids": [
+        "explore",
+        "list",
+        "details",
+        "sort",
+        "cards"
+      ],
+      "name": "iPhone Duo",
+      "mode": "Folded & Unfolded · Night Sky",
+      "symbol": "iphone.duo"
+    },
+    {
+      "id": "ipad",
+      "sources": [
+        "ipad",
+        "ipad",
+        "ipad",
+        "ipad",
+        "ipad"
+      ],
+      "caps": [
+        610,
+        610,
+        610,
+        610,
+        610
+      ],
+      "scene_ids": [
+        "explore",
+        "list",
+        "details",
+        "sort",
+        "cards"
+      ],
+      "name": "iPad Pro 13-inch (M5)",
+      "mode": "Landscape · Space Black",
+      "symbol": "ipad.gen2"
+    }
+  ]
+}

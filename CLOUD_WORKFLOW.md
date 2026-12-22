@@ -62,3 +62,11 @@ to avoid overwriting work. Do not force-push.
 Cloud environment publication and a first cloud task must be verified separately
 from local validation. See the official setup documentation:
 https://learn.chatgpt.com/docs/environments/cloud-environments
+
+## Private app marketing artwork
+
+The code-only shared renderer and native capture contract are in
+[`scripts/marketing-screenshots/`](scripts/marketing-screenshots/README.md).
+The apps capture natively; this tooling takes their original PNGs and creates
+private review drafts separately from Astro. Keep inputs, private artwork
+caches and all draft output outside repository and CI artifact paths.

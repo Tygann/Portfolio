@@ -1,0 +1,96 @@
+{
+  "app": "Homestead",
+  "pixel_size": [
+    1206,
+    2622
+  ],
+  "web_widths": [
+    360,
+    720,
+    1206
+  ],
+  "theme": {
+    "base": "#0B182B",
+    "glow": "#02070E",
+    "ink": "#FFFFFF",
+    "accent": "#9DC8FF",
+    "gradient": "top-to-bottom",
+    "headline_font": "Inter Display Bold",
+    "headline_layout": "center-above-device",
+    "gradient_stops": [
+      [
+        0,
+        "#606C88"
+      ],
+      [
+        0.224,
+        "#606C88"
+      ],
+      [
+        0.36,
+        "#576480"
+      ],
+      [
+        0.504,
+        "#4E5A78"
+      ],
+      [
+        0.65,
+        "#455272"
+      ],
+      [
+        0.81,
+        "#3F4C6B"
+      ],
+      [
+        1,
+        "#3F4C6B"
+      ]
+    ]
+  },
+  "xcresult": {
+    "test_class": "HomesteadMarketingCaptureUITests",
+    "test_method": "testCaptureDashboard",
+    "prefix": "homestead-marketing"
+  },
+  "shots": [
+    {
+      "id": "welcome",
+      "label": "Welcome",
+      "headline": "Home Assistant. Beautifully Reimagined."
+    },
+    {
+      "id": "home",
+      "label": "Dashboard",
+      "headline": "Everything in Its Place."
+    },
+    {
+      "id": "areas",
+      "label": "Areas",
+      "headline": "Your Home, Room by Room."
+    },
+    {
+      "id": "history",
+      "label": "History",
+      "headline": "Every Detail Tells a Story."
+    },
+    {
+      "id": "customize",
+      "label": "Customize",
+      "headline": "Every Card. Your Way."
+    }
+  ],
+  "review_icon": "homestead-icon.png",
+  "portrait_layout": {
+    "shadow_offset": [
+      18,
+      12
+    ],
+    "shadow_alpha": 95,
+    "shadow_blur": 39,
+    "headline_size": 0.074,
+    "headline_width": 0.79,
+    "headline_top": 0.071
+  },
+  "portrait_preset": "iphone-18-pro-portrait"
+}

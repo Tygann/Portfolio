@@ -1,0 +1,40 @@
+{
+  "app": "iWatch",
+  "pixel_size": [
+    1398,
+    2034
+  ],
+  "web_widths": [
+    360,
+    720,
+    1398
+  ],
+  "theme": {
+    "base": "#01ADFF",
+    "glow": "#0091FE",
+    "ink": "#FAF6FF",
+    "accent": "#DDC5FF",
+    "gradient": "top-to-bottom",
+    "headline_font": "Inter Display Bold",
+    "headline_layout": "center-above-device"
+  },
+  "xcresult": {
+    "test_class": "MarketingCaptureUITests",
+    "test_method": "testCaptureFiveScreens",
+    "prefix": "iwatch-marketing"
+  },
+  "shots": [
+    {
+      "id": "movie-watchlist",
+      "label": "Movies Watchlist",
+      "headline": "Save Movies for Later."
+    },
+    {
+      "id": "search",
+      "label": "Search",
+      "headline": "Discover Movies and Shows."
+    }
+  ],
+  "review_icon": "iwatch-icon.png",
+  "orientation": "portrait"
+}

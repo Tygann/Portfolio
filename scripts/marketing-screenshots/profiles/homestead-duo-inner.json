@@ -1,0 +1,70 @@
+{
+  "app": "Homestead",
+  "pixel_size": [
+    2853,
+    2007
+  ],
+  "web_widths": [
+    720,
+    1400,
+    2853
+  ],
+  "theme": {
+    "base": "#0B182B",
+    "glow": "#02070E",
+    "ink": "#FFFFFF",
+    "accent": "#9DC8FF",
+    "gradient": "top-to-bottom",
+    "headline_font": "Inter Display Bold",
+    "headline_layout": "center-above-device",
+    "gradient_stops": [
+      [
+        0,
+        "#606C88"
+      ],
+      [
+        0.224,
+        "#606C88"
+      ],
+      [
+        0.36,
+        "#576480"
+      ],
+      [
+        0.504,
+        "#4E5A78"
+      ],
+      [
+        0.65,
+        "#455272"
+      ],
+      [
+        0.81,
+        "#3F4C6B"
+      ],
+      [
+        1,
+        "#3F4C6B"
+      ]
+    ]
+  },
+  "xcresult": {
+    "test_class": "HomesteadMarketingCaptureUITests",
+    "test_method": "testCaptureDashboard",
+    "prefix": "homestead-marketing"
+  },
+  "shots": [
+    {
+      "id": "home",
+      "label": "Dashboard",
+      "headline": "Everything in Its Place."
+    },
+    {
+      "id": "history",
+      "label": "History",
+      "headline": "Every Detail Tells a Story."
+    }
+  ],
+  "review_icon": "homestead-icon.png",
+  "orientation": "landscape"
+}

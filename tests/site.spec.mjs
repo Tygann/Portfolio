@@ -189,7 +189,9 @@ for(const width of [390,1440]) for(const system of ['light','dark']) test(`owned
         const icons=app?page.locator('.nav-name picture img, .tile picture img'):page.locator('#work .card:is(.accent-iwatch,.accent-homestead,.accent-renfo) .tile picture img');
         await icons.evaluateAll(imgs=>{imgs.forEach(i=>i.loading='eager')});
         const verify=async(theme)=>{
-          await expect.poll(async()=>icons.evaluateAll(imgs=>imgs.length>0&&imgs.every(i=>new URL(i.currentSrc).pathname.endsWith('-'+theme+'-web.png')))).toBe(true);
+          await expect.poll(() => icons.evaluateAll((imgs, appearance) =>
+            imgs.length > 0 && imgs.every(i => i.currentSrc && i.complete && i.naturalWidth > 0 &&
+              new URL(i.currentSrc).pathname.endsWith('-' + appearance + '-web.png')), theme)).toBe(true);
         };
         for(const mode of ['Dark','Light','Auto']){
           await page.getByRole('button',{name:'Appearance',exact:true}).click();

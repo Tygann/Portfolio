@@ -93,19 +93,35 @@ def upload_fixture(app,sha,data,key,secret):
     except Exception:
         raise ValueError("Private fixture upload or read-back failed") from None
 
+def verify_existing_fixture(app,sha,key,secret):
+    """Live writer check: only re-PUT identical, digest-verified approved bytes."""
+    fixture_path(app,sha)
+    cap,magic=CAPS[app]
+    try:
+        with build_opener(NoRedirect()).open(signed_request(app,sha,key,secret),timeout=60) as response:
+            data=response.read(cap+1)
+        if len(data)>cap or not data.startswith(magic) or hashlib.sha256(data).hexdigest()!=sha:
+            raise ValueError("Existing archive failed validation")
+        upload_fixture(app,sha,data,key,secret)
+    except Exception:
+        raise ValueError("Private writer verification failed") from None
+
 def main():
     import argparse
     from pathlib import Path
     p=argparse.ArgumentParser(description="Upload only an explicitly approved, checksum-pinned marketing fixture")
     p.add_argument("app",choices=tuple(CAPS))
-    p.add_argument("archive",type=Path)
+    p.add_argument("archive",help="A private archive path, or --existing via the verify-existing sentinel")
     p.add_argument("sha256")
     args=p.parse_args()
     try:
-        data=read_approved(args.app,args.archive,args.sha256)
         key=os.environ.pop("MARKETING_R2_WRITER_ACCESS_KEY_ID","")
         secret=os.environ.pop("MARKETING_R2_WRITER_SECRET_ACCESS_KEY","")
-        upload_fixture(args.app,args.sha256,data,key,secret)
+        if args.archive == "verify-existing":
+            verify_existing_fixture(args.app,args.sha256,key,secret)
+        else:
+            data=read_approved(args.app,Path(args.archive),args.sha256)
+            upload_fixture(args.app,args.sha256,data,key,secret)
     except Exception:
         p.exit(65,"Private fixture upload refused; check the scoped writer, archive and pinned checksum.\n")
     print(f"Verified private fixture {args.app} {args.sha256}")

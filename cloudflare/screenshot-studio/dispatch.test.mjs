@@ -42,4 +42,5 @@ test('reconciliation never retries completed claimed or unknown outcomes',async(
  assert.equal(reconcileStatus(dispatch,{...run,conclusion:'success'},null,false).status,'needs-review');
  assert.equal(reconcileStatus(dispatch,null,null,false).status,'dispatched');
  assert.equal(reconcileStatus(dispatch,run,{status:'complete',runId:'1234'},true).status,'complete');
+ assert.equal(reconcileStatus(dispatch,run,{status:'complete',runId:'5678'},true).status,'needs-review');
 });

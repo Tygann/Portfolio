@@ -114,6 +114,7 @@ export default {async fetch(request,env,ctx){
     for(const r of records.filter(r=>!appFilter||r.app===appFilter).slice(0,20)){
       const dispatch=await readJSON(b,'studio/dispatch/'+r.requestId+'.json'),result=await workflowResult(b,r);
       const base={...r,...(dispatch?{dispatchStatus:dispatch.status,...(dispatch.runId?{runId:dispatch.runId}:{})}:{dispatchStatus:'disabled'}),...(result?{status:result.status,runId:result.runId}:{})};
+      if(dispatch?.runId&&result?.runId&&dispatch.runId!==result.runId){Object.assign(base,{status:'needs-review',runId:dispatch.runId,claimRunId:result.runId,retryAllowed:false});requests.push(base);continue}
       if(dispatch?.runId&&remaining>0&&!['complete','failed','blocked'].includes(result?.status)){
         remaining--;const run=await getRun(dispatch);
         if(run){

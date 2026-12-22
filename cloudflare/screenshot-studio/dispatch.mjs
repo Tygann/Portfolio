@@ -39,6 +39,7 @@ export function runStatusReader(env,fetcher=fetch){
  };
 }
 export function reconcileStatus(dispatch,run,privateResult,hasPrivateState){
+ if(dispatch?.runId&&privateResult?.runId&&dispatch.runId!==privateResult.runId)return {status:'needs-review',runId:dispatch.runId,claimRunId:privateResult.runId,retryAllowed:false};
  if(privateResult&&['complete','failed','blocked'].includes(privateResult.status))return privateResult;
  const fallback=privateResult||{status:dispatch?.status||'queued'};
  if(!run)return fallback;

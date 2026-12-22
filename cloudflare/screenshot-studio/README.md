@@ -54,3 +54,20 @@ also controls Website and App Store execution, and `ASC_CAPTURE_ENABLED` control
 capture. A disabled action creates no dispatch lease. App Store staging never submits
 a build or releases a version. Website publishing requires an explicitly approved batch
 and action.
+
+### Queue and explicit recovery
+
+Screenshot Studio serializes actual hosted work with GitHub Actions' `queue: max` concurrency
+setting (one active run, up to 100 waiting); normal pending runs are not replaced by newer requests.
+GitHub may still cancel runs, including when the queue limit is exceeded. The owner activity view
+uses a short-lived Portfolio-only Actions **read** installation token to query the exact dispatch
+run ID, branch, event, workflow and attempt. Private verified receipts remain the authoritative
+completion status; a GitHub success alone cannot prove a delivery.
+
+Only a completed failed/canceled run with **no** claim or terminal result can offer Retry run.
+The owner must explicitly select Retry and current action-specific gates and immutable approval
+are rechecked. The worker re-reads the exact run attempt, refuses any existing private state,
+wins one conditional retry lock, and calls GitHub's rerun endpoint for the same run ID. Unknown
+responses and claimed, partially completed, or uncertain deliveries are not automatically retried.
+Reconcile them manually from the private receipt and public target evidence first. A smoke request
+can always be tested with a new independent UUID; it cannot reuse an approved delivery record.

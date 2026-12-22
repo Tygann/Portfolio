@@ -29,8 +29,12 @@ def _record(record,run_id,status):
  if not request_identity(record) or not isinstance(run_id,str) or not re.fullmatch(r'[0-9]{1,30}',run_id):raise ValueError('Invalid request or hosted run')
  return {'schemaVersion':1,'requestId':record['requestId'],'app':record['app'],'action':record['action'],'status':status,'runId':run_id,'updatedAt':datetime.now(timezone.utc).isoformat()}
 
-def claim(create,record,run_id):
- return create(result_path(record['requestId'],'claim'),canonical(_record(record,run_id,'running')))
+def claim(create,record,run_id,apple_plan=None):
+ value=_record(record,run_id,'running')
+ if apple_plan is not None:
+  if record['action']!='appstore' or apple_plan.get('batchId')!=record['batchId'] or apple_plan.get('status')!='planned':raise ValueError('Invalid App Store plan binding')
+  value.update({'batchId':record['batchId'],'manifestSha256':record['manifestSha256'],'applePlan':apple_plan})
+ return create(result_path(record['requestId'],'claim'),canonical(value))
 
 def finish(create,record,run_id,status):
  if status not in ('complete','failed','blocked'):raise ValueError('Invalid terminal status')

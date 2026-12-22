@@ -73,15 +73,13 @@ def apple_identity(app):
  if not r['appId'].isdigit() or not re.fullmatch(r'[A-Za-z0-9]+(?:\.[A-Za-z0-9-]+)+',r['bundleId']) or r['locale']!='en-US':raise ValueError('App Store app identity is invalid')
  return r['appId'],r['bundleId'],r['locale']
 
-def apple_plan(record,batch_dir,apply=False):
+def apple_plan(record,batch_dir,approved_plan=None):
  app=record['app'];appid,bundle,locale=apple_identity(app)
  client=apple_client()
  versions=client.list(f'/v1/apps/{appid}/appStoreVersions?'+urlencode({'filter[platform]':'IOS'}))
- new_version=next_version(versions)
+ new_version=next_version(versions) if approved_plan is None else approved_plan['proposedVersion']
  files=load_batch(batch_dir,batch_dir/'manifest.json',record['manifestSha256'],record['batchId'],app)
- result=stage(client,files,appid,bundle,locale,record['batchId'],False,new_version)
- if not apply:return result
- return stage(client,files,appid,bundle,locale,record['batchId'],True,new_version)
+ return stage(client,files,appid,bundle,locale,record['batchId'],approved_plan is not None,new_version,approved_plan)
 
 def r2_transport():
  key=os.environ.pop('MARKETING_R2_WRITER_ACCESS_KEY_ID','');secret=os.environ.pop('MARKETING_R2_WRITER_SECRET_ACCESS_KEY','')
@@ -122,10 +120,10 @@ def main():
    except BaseException:finish(create,record,run_id,'failed');raise
   else:
    if not args.execute:apple_plan(record,root);print('Verified App Store plan; no upload attempted.');return
-   apple_plan(record,root)
-   if not claim(create,record,run_id):raise ValueError('Request already claimed')
+   plan=apple_plan(record,root)
+   if not claim(create,record,run_id,apple_plan=plan):raise ValueError('Request already claimed')
    try:
-    result=apple_plan(record,root,True)
+    result=apple_plan(record,root,plan)
     if result.get('status')!='staged_not_submitted':raise ValueError('Apple staging not verified')
    except BaseException:finish(create,record,run_id,'failed');raise
   if not finish(create,record,run_id,'complete'):raise ValueError('Hosted completion could not be recorded')

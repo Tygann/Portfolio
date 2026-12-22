@@ -2,7 +2,7 @@ import { page, client, styles } from './ui.mjs';
 import { studioIcon } from './icons.mjs';
 import { authRoute,authenticated,signInResponse } from './auth.mjs';
 import { importRoute } from './import.mjs';
-import { actionEnabled,dispatchConfigured,dispatchRequest } from './dispatch.mjs';
+import { actionEnabled,dispatchConfigured,dispatchRequest,runStatusReader,reconcileStatus,retryUnclaimed,recordedRetry } from './dispatch.mjs';
 const APPS=['iwatch','homestead','renfo'], HEX=/^[0-9a-f]{64}$/;
 const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-frame-options':'DENY','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"};
 const reply=(data,status=200,type='application/json')=>new Response(type==='application/json'?JSON.stringify(data):data,{status,headers:{...headers,'content-type':type}});
@@ -19,6 +19,8 @@ async function manifest(bucket,app,id) {
 }
 async function readJSON(bucket,key) {const o=await bucket.get(key);return o&&o.size<=1024*1024?JSON.parse(await o.text()):null;}
 async function listKeys(bucket,prefix) {let keys=[], cursor;do {const o=await bucket.list({prefix,cursor,limit:1000});keys.push(...o.objects.map(x=>x.key));cursor=o.truncated?o.cursor:undefined;}while(cursor&&keys.length<10000);return keys;}
+const smokeReady=env=>dispatchConfigured(env)&&actionEnabled(env,'smoke')&&!['website','appstore','capture'].some(a=>actionEnabled(env,a));
+const smokeControl='<section class="diagnostic"><div><h2>Workflow diagnostics</h2><p>Verify dispatch and private state only. No capture or delivery.</p></div><div class="tools"><button type="button" id="verifyWorkflow">Verify workflow</button><button type="button" id="refreshSmoke" hidden>Refresh verification</button></div><div id="smokeResults" role="status" aria-live="polite"></div></section>';
 const statusKey=(app,batch)=>'studio/state/'+app+'/'+batch+'/approval.json';
 async function workflowResult(bucket,record){
   const base='studio/results/'+record.requestId+'/', fields=['requestId','app','action'];
@@ -67,27 +69,67 @@ export default {async fetch(request,env,ctx){
   if(!await authenticated(request,env)){if(request.method==='GET'&&(path==='/'||APPS.some(a=>path==='/'+a)))return signInResponse(request,env);return fail('Authentication required',401);}
   const importing=await importRoute(request,env);if(importing)return importing;
   if(request.method==='POST'&&path==='/api/requests')return requestAction(request,env,ctx);
+  if(request.method==='POST'&&path==='/api/retry'){
+    if(request.headers.get('origin')!==url.origin||request.headers.get('content-type')!=='application/json')return fail('Invalid request origin or type',403);
+    const raw=await request.text();if(raw.length>1024)return fail('Request too large',413);
+    let input;try{input=JSON.parse(raw)}catch{return fail('Invalid retry JSON',400)}
+    const {requestId,runId,runAttempt}=input||{};
+    if(typeof requestId!=='string'||!/^([a-f0-9]{64}|[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/.test(requestId)||typeof runId!=='string'||!/^[0-9]{1,16}$/.test(runId)||!Number.isSafeInteger(runAttempt)||runAttempt<1)return fail('Invalid retry identity',400);
+    const record=await readJSON(b,'studio/requests/'+requestId+'.json'),dispatch=await readJSON(b,'studio/dispatch/'+requestId+'.json');
+    if(!record||record.requestId!==requestId||record.schemaVersion!==1||record.status!=='queued'||!APPS.includes(record.app)||!dispatch||dispatch.requestId!==requestId||dispatch.runId!==runId)return fail('Exact request and run not found',404);
+    if(record.action!=='capture'){
+      if(!['website','appstore'].includes(record.action)||!HEX.test(record.batchId||'')||!HEX.test(record.manifestSha256||'')||await sha([record.app,record.batchId,record.manifestSha256,record.action].join(':'))!==requestId)return fail('Invalid delivery request',409);
+      const approved=await readJSON(b,statusKey(record.app,record.batchId)),loaded=await manifest(b,record.app,record.batchId);
+      if(!approved||approved.manifestSha256!==record.manifestSha256||loaded?.manifestSha256!==record.manifestSha256)return fail('Exact batch approval no longer matches',409);
+    }
+    const result=await retryUnclaimed(env,record,dispatch,runAttempt);
+    return reply(result,result.status==='not-retryable'?409:202);
+  }
   if(request.method==='POST'&&path==='/api/smoke'){
     if(request.headers.get('origin')!==url.origin||request.headers.get('content-type')!=='application/json')return fail('Invalid request origin or type',403);
     if(await request.text()!=='{}')return fail('Empty smoke request required',400);
-    if(!dispatchConfigured(env)||!actionEnabled(env,'smoke'))return fail('Smoke verification is not enabled',503);
+    if(!smokeReady(env))return fail('Smoke-only verification is not enabled',503);
     const record={requestId:crypto.randomUUID(),action:'smoke'};return reply(await dispatchRequest(env,record),202);
   }
   if(request.method!=='GET')return fail('Method not allowed',405);
-  if(path==='/'||APPS.some(a=>path==='/'+a))return reply(page,200,'text/html; charset=utf-8');
+  if(path==='/'||APPS.some(a=>path==='/'+a))return reply(page.replace('<!-- studio-diagnostic -->',smokeReady(env)?smokeControl:''),200,'text/html; charset=utf-8');
   if(path==='/client.js')return reply(client,200,'text/javascript; charset=utf-8');
   if(path==='/style.css')return reply(styles,200,'text/css; charset=utf-8');
   const icon=path.match(/^\/icons\/(iwatch|homestead|renfo)\.png$/);
   if(icon)return reply(studioIcon(icon[1]),200,'image/png');
   let smoke=path.match(/^\/api\/smoke\/([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/);
-  if(smoke){const id=smoke[1],dispatch=await readJSON(b,'studio/smoke/'+id+'/dispatch.json'),result=await readJSON(b,'studio/smoke/'+id+'/result.json');if(!dispatch||dispatch.requestId!==id)return fail('Smoke request not found',404);return reply({dispatch,result:result?.requestId===id&&result.runId===dispatch.runId&&result.status==='verified'?result:null});}
+  if(smoke){const id=smoke[1],dispatch=await readJSON(b,'studio/smoke/'+id+'/dispatch.json'),result=await readJSON(b,'studio/smoke/'+id+'/result.json');if(!dispatch||dispatch.requestId!==id)return fail('Smoke request not found',404);const verified=result?.requestId===id&&result.runId===dispatch.runId&&result.status==='verified'?result:null;const workflow=verified?null:await runStatusReader(env)(dispatch);return reply({dispatch,result:verified,workflow});}
   let m=path.match(/^\/api\/batches\/(iwatch|homestead|renfo)$/);
   if(m){const app=m[1], keys=await listKeys(b,'studio/batches/'+app+'/');const ids=keys.map(k=>k.match(/^studio\/batches\/[^/]+\/([0-9a-f]{64})\/manifest\.json$/)?.[1]).filter(Boolean);const batches=[];for(const id of ids){const v=await manifest(b,app,id);if(v)batches.push({...v.manifest,manifestSha256:v.manifestSha256,approved:!!await readJSON(b,statusKey(app,id))});}batches.sort((a,c)=>c.createdAt.localeCompare(a.createdAt));return reply({app,batches});}
   m=path.match(/^\/api\/manifests\/([^/]+)\/([^/]+)$/);
   if(m){const v=await manifest(b,m[1],m[2]);return v?reply({...v,approval:await readJSON(b,statusKey(m[1],m[2]))}):fail('Batch not found',404);}
   m=path.match(/^\/api\/assets\/([^/]+)\/([^/]+)\/(.+)$/);
   if(m){const v=await manifest(b,m[1],m[2]);let p;try{p=decodeURIComponent(m[3]);}catch{return fail('Invalid path',404);}const f=v?.manifest.files.find(x=>x.path===p);if(!f)return fail('Asset not found',404);const o=await b.get(batchPath(m[1],m[2])+'/files/'+p);if(!o||o.size!==f.bytes)return fail('Asset not found',404);const h={...headers,'content-type':fileType(p),'content-length':String(f.bytes)};if(fileType(p)==='application/zip')h['content-disposition']='attachment';return new Response(o.body,{headers:h});}
-  if(path==='/api/requests'){const keys=await listKeys(b,'studio/requests/');const requests=[];for(const k of keys.filter(k=>/^studio\/requests\/[a-f0-9-]+\.json$/.test(k))){const r=await readJSON(b,k);if(r){const dispatch=await readJSON(b,"studio/dispatch/"+r.requestId+".json");const result=await workflowResult(b,r);requests.push({...r,...(dispatch?{dispatchStatus:dispatch.status,...(dispatch.runId?{runId:dispatch.runId}:{})}:{dispatchStatus:'disabled'}),...(result?{status:result.status,runId:result.runId}:{})});}}return reply({requests:requests.sort((a,b)=>b.requestedAt.localeCompare(a.requestedAt))});}
+  if(path==='/api/requests'){
+    const keys=await listKeys(b,'studio/requests/'),requests=[],records=[];
+    for(const k of keys.filter(k=>/^studio\/requests\/[a-f0-9-]+\.json$/.test(k))){const record=await readJSON(b,k);if(record)records.push(record)}
+    records.sort((a,c)=>c.requestedAt.localeCompare(a.requestedAt));
+    const appFilter=url.searchParams.get('app');if(appFilter&&!APPS.includes(appFilter))return fail('Unknown app',400);
+    const getRun=runStatusReader(env);let remaining=10;
+    for(const r of records.filter(r=>!appFilter||r.app===appFilter).slice(0,20)){
+      const dispatch=await readJSON(b,'studio/dispatch/'+r.requestId+'.json'),result=await workflowResult(b,r);
+      const base={...r,...(dispatch?{dispatchStatus:dispatch.status,...(dispatch.runId?{runId:dispatch.runId}:{})}:{dispatchStatus:'disabled'}),...(result?{status:result.status,runId:result.runId}:{})};
+      if(dispatch?.runId&&remaining>0&&!['complete','failed','blocked'].includes(result?.status)){
+        remaining--;const run=await getRun(dispatch);
+        if(run){
+          const hasPrivateState=!!await b.get('studio/results/'+r.requestId+'/claim.json')||!!await b.get('studio/results/'+r.requestId+'/terminal.json');
+          const status=reconcileStatus(dispatch,run,result,hasPrivateState);Object.assign(base,status);
+          if(status.status==='retryable'){
+            const retry=await recordedRetry(env,r,dispatch,run.runAttempt);
+            if(retry)base.status=retry.status;
+            base.retryAllowed=!retry&&env.STUDIO_DISPATCH_ENABLED==='true'&&actionEnabled(env,r.action);
+          }
+        }
+      }
+      requests.push(base);
+    }
+    return reply({requests});
+  }
   return fail('Not found',404);
   }catch{return fail('Studio operation failed',503);}
 }};

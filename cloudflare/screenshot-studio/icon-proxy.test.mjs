@@ -20,3 +20,15 @@ test('invalid apps, missing images, oversized, non-PNG, redirects and failures f
  }
  assert.deepEqual(await resolveStudioIcon('iwatch',async()=>{throw Error('private error')}),studioIcon('iwatch'));
 });
+
+test('Portfolio avatar uses the same canonical public header artwork and private fallback',async()=>{
+ const png=await readFile(new URL('../../public/icons/me-web.png',import.meta.url));
+ const actual=await resolveStudioIcon('me',async req=>{
+  assert.equal(req.url,'https://tylerkeegan.com/icons/me-web.png');
+  assert.equal(req.headers.get('cookie'),null);assert.equal(req.headers.get('authorization'),null);
+  return new Response(png,{headers:{'content-type':'image/png'}});
+ });
+ assert.deepEqual(Buffer.from(actual),png);
+ const fallback=await resolveStudioIcon('me',async()=>new Response('',{status:503}));
+ assert.ok(fallback);assert.deepEqual(fallback,studioIcon('me'));
+});

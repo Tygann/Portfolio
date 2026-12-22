@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {authRoute,authenticated,issueSession} from './auth.mjs';
+import {authRoute,authenticated,authenticatedSession,issueSession} from './auth.mjs';
 const origin='https://screenshots.tylerkeegan.com';
 const env={STUDIO_HOST:'screenshots.tylerkeegan.com',GITHUB_CLIENT_ID:'test-id',GITHUB_CLIENT_SECRET:'secret-not-real',STUDIO_SESSION_KEY:'a'.repeat(64),GITHUB_OWNER_ID:'125503851'};
 const req=(path,opts={})=>new Request(origin+path,opts);
@@ -20,14 +20,15 @@ test('callback rejects CSRF and wrong owner, rejects granted extra scopes',async
 });
 test('owner callback creates an expiring tamper-proof session, without token storage',async()=>{
  const a=await authRoute(req('/login'),env);const u=new URL(a.headers.get('location'));const state=u.searchParams.get('state'),calls=[];
- const r=await authRoute(req('/oauth/callback?code=code&state='+state,{headers:{cookie:cookie(a)}}),env,async(url,opts)=>{calls.push([url,opts]);return new Response(JSON.stringify(url.includes('access_token')?{access_token:'hosted-token',scope:'',token_type:'bearer'}:{id:125503851}))});
- assert.equal(r.status,302);const session=r.headers.getSetCookie().find(c=>c.startsWith('__Host-studio_session=')).split(';')[0];assert.ok(!session.includes('hosted-token'));assert.equal(await authenticated(req('/',{headers:{cookie:session}}),env),true);
+ const r=await authRoute(req('/oauth/callback?code=code&state='+state,{headers:{cookie:cookie(a)}}),env,async(url,opts)=>{calls.push([url,opts]);return new Response(JSON.stringify(url.includes('access_token')?{access_token:'hosted-token',scope:'',token_type:'bearer'}:{id:125503851,name:'Verified Owner',login:'verified-owner',avatar_url:'https://evil.test/secret',email:'private@example.test'}))});
+ assert.equal(r.status,302);const session=r.headers.getSetCookie().find(c=>c.startsWith('__Host-studio_session=')).split(';')[0];assert.ok(!session.includes('hosted-token'));assert.equal(await authenticated(req('/',{headers:{cookie:session}}),env),true);const verified=await authenticatedSession(req('/',{headers:{cookie:session}}),env);assert.deepEqual(verified.profile,{name:'Verified Owner',login:'verified-owner'});assert.doesNotMatch(JSON.stringify(verified),/hosted-token|evil\.test|private@example/);
  assert.equal(await authenticated(req('/',{headers:{cookie:session+'x'}}),env),false);
  assert.equal(await authenticated(req('/',{headers:{cookie:session}}),{...env,STUDIO_SESSION_KEY:'b'.repeat(64)}),false);
  assert.equal(await authenticated(req('/',{headers:{cookie:session}}),{...env,GITHUB_OWNER_ID:'12'}),false);
  const expired=await issueSession(env,Date.now()-9*3600000);assert.equal(await authenticated(req('/',{headers:{cookie:expired.split(';')[0]}}),env),false);
  const logout=await authRoute(req('/logout',{method:'POST',headers:{origin}}),env);assert.match(logout.headers.get('set-cookie'),/Max-Age=0/);
  assert.equal((await authRoute(req('/logout',{method:'POST',headers:{origin:'https://evil.test'}}),env)).status,403);
+ for(const opts of [{method:'POST'},{method:'POST',headers:{origin:'null'}},{method:'GET',headers:{origin}}]){const rejected=await authRoute(req('/logout',opts),env);assert.equal(rejected.status,403);assert.equal(rejected.headers.get('set-cookie'),null)}
 });
 
 test('single GitHub App uses no OAuth scopes, proves exact owner installation, and discards both tokens',async()=>{
@@ -44,4 +45,12 @@ test('GitHub App login refuses widened installation repository access',async()=>
  const e={...env,GITHUB_APP_CLIENT_ID:'app-client',GITHUB_APP_CLIENT_SECRET:'app-secret-test',DISPATCH_INSTALLATION_ID:'1234',STUDIO_AUTH_PROVIDER:'app'};
  const a=await authRoute(req('/login'),e);const state=new URL(a.headers.get('location')).searchParams.get('state');
  const r=await authRoute(req('/oauth/callback?code=code&state='+state,{headers:{cookie:cookie(a)}}),e,async(u)=>Response.json(u.includes('access_token')?{access_token:'private',scope:'',token_type:'bearer'}:u.includes('/repositories')?{repositories:[{full_name:'Tygann/Portfolio'},{full_name:'Tygann/iWatch'}],total_count:2}:{id:125503851}));assert.equal(r.status,403);
+});
+
+test('explicit JSON sign-out acknowledges both cookie expirations with no redirect, retaining exact Origin',async()=>{
+ const headers={origin,'content-type':'application/json'};
+ const result=await authRoute(req('/logout',{method:'POST',headers,body:'{}'}),env);assert.equal(result.status,200);assert.deepEqual(await result.json(),{signedOut:true});assert.equal(result.headers.get('location'),null);const cookies=result.headers.getSetCookie();assert.equal(cookies.length,2);assert.ok(cookies.every(c=>c.includes('Max-Age=0')&&c.includes('HttpOnly')&&c.includes('Secure')&&c.includes('SameSite=Lax')));
+ for(const badOrigin of [undefined,'null','https://evil.test']){const badHeaders={'content-type':'application/json'};if(badOrigin!==undefined)badHeaders.origin=badOrigin;const denied=await authRoute(req('/logout',{method:'POST',headers:badHeaders,body:'{}'}),env);assert.equal(denied.status,403);assert.equal(denied.headers.get('set-cookie'),null)}
+ const malformed=await authRoute(req('/logout',{method:'POST',headers,body:'{"unexpected":true}'}),env);assert.equal(malformed.status,400);assert.equal(malformed.headers.get('set-cookie'),null);
+ const fallback=await authRoute(req('/logout',{method:'POST',headers:{origin}}),env);assert.equal(fallback.status,302);assert.equal(fallback.headers.get('location'),'/');assert.equal(fallback.headers.getSetCookie().length,2);
 });

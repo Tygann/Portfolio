@@ -1,10 +1,12 @@
+import {appearanceHash} from './appearance.mjs';
+import { resolveOwnerProfile,resolveOwnerAvatar } from './account.mjs';
 import { page, client, styles } from './ui.mjs';
 import { resolveStudioIcon } from './icon-proxy.mjs';
-import { authRoute,authenticated,signInResponse } from './auth.mjs';
+import { authRoute,authenticatedSession,signInResponse } from './auth.mjs';
 import { importRoute } from './import.mjs';
 import { actionEnabled,dispatchConfigured,dispatchRequest,runStatusReader,reconcileStatus,retryUnclaimed,recordedRetry } from './dispatch.mjs';
 const APPS=['iwatch','homestead','renfo'], HEX=/^[0-9a-f]{64}$/;
-const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-frame-options':'DENY','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"};
+const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-frame-options':'DENY','content-security-policy':"default-src 'none'; script-src 'self' '"+appearanceHash+"'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"};
 const reply=(data,status=200,type='application/json')=>new Response(type==='application/json'?JSON.stringify(data):data,{status,headers:{...headers,'content-type':type}});
 const fail=(message,status)=>reply({error:message},status);
 const sha=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,'0')).join('');
@@ -20,7 +22,8 @@ async function manifest(bucket,app,id) {
 async function readJSON(bucket,key) {const o=await bucket.get(key);return o&&o.size<=1024*1024?JSON.parse(await o.text()):null;}
 async function listKeys(bucket,prefix) {let keys=[], cursor;do {const o=await bucket.list({prefix,cursor,limit:1000});keys.push(...o.objects.map(x=>x.key));cursor=o.truncated?o.cursor:undefined;}while(cursor&&keys.length<10000);return keys;}
 const smokeReady=env=>dispatchConfigured(env)&&actionEnabled(env,'smoke')&&!['website','appstore','capture'].some(a=>actionEnabled(env,a));
-const smokeControl='<section class="diagnostic"><div><h2>Workflow diagnostics</h2><p>Verify dispatch and private state only. No capture or delivery.</p></div><div class="tools"><button type="button" id="verifyWorkflow">Verify workflow</button><button type="button" id="refreshSmoke" hidden>Refresh verification</button></div><div id="smokeResults" role="status" aria-live="polite"></div></section>';
+const smokeMenu='<button id="verifyConnectionButton" type="button"><svg class="menu-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 12l2 2 4-4m6 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/></svg>Verify Connection</button>';
+const smokeControl='<dialog id="connectionDialog" aria-labelledby="connectionTitle"><header class="panel-header"><h2 id="connectionTitle">Verify Connection</h2><button id="closeConnection" class="panel-close" type="button" aria-label="Close Verify Connection" title="Close"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header><div class="panel-body"><p>Check the workflow connection without creating images or publishing anything.</p><div class="tools"><button type="button" id="verifyWorkflow" class="primary">Verify Workflow</button><button type="button" id="refreshSmoke" hidden>Refresh Verification</button></div><p id="connectionMessage" role="status" aria-live="polite"></p><div id="smokeResults" role="status" aria-live="polite"></div></div></dialog>';
 const statusKey=(app,batch)=>'studio/state/'+app+'/'+batch+'/approval.json';
 async function workflowResult(bucket,record){
   const base='studio/results/'+record.requestId+'/', fields=['requestId','app','action'];
@@ -66,7 +69,8 @@ async function requestAction(req,env,ctx) {
 export default {async fetch(request,env,ctx){
   try{const url=new URL(request.url);if(url.protocol==='http:'&&url.host===env.STUDIO_HOST){if(!['GET','HEAD'].includes(request.method))return fail('HTTPS required',400);url.protocol='https:';return new Response(null,{status:308,headers:{...headers,location:url.href}});}const auth=await authRoute(request,env);if(auth)return auth;
   const path=new URL(request.url).pathname,b=env.STUDIO_BUCKET;
-  if(!await authenticated(request,env)){if(request.method==='GET'&&(path==='/'||APPS.some(a=>path==='/'+a)))return signInResponse(request,env);return fail('Authentication required',401);}
+  const session=await authenticatedSession(request,env);
+  if(!session){if(request.method==='GET'&&(path==='/'||APPS.some(a=>path==='/'+a)))return signInResponse(request,env);return fail('Authentication required',401);}
   const importing=await importRoute(request,env);if(importing)return importing;
   if(request.method==='POST'&&path==='/api/requests')return requestAction(request,env,ctx);
   if(request.method==='POST'&&path==='/api/retry'){
@@ -92,10 +96,13 @@ export default {async fetch(request,env,ctx){
     const record={requestId:crypto.randomUUID(),action:'smoke'};return reply(await dispatchRequest(env,record),202);
   }
   if(request.method!=='GET')return fail('Method not allowed',405);
-  if(path==='/'||APPS.some(a=>path==='/'+a))return reply(page.replace('<!-- studio-diagnostic -->',smokeReady(env)?smokeControl:''),200,'text/html; charset=utf-8');
+  if(path==='/'||APPS.some(a=>path==='/'+a))return reply(page.replace('<!-- studio-diagnostic-menu -->',smokeReady(env)?smokeMenu:'').replace('<!-- studio-diagnostic-dialog -->',smokeReady(env)?smokeControl:'').replace('data-capture-ready="false"','data-capture-ready="'+(env.STUDIO_DISPATCH_ENABLED==='true'&&dispatchConfigured(env)&&actionEnabled(env,'capture'))+'"').replace('data-website-ready="false"','data-website-ready="'+(env.STUDIO_DISPATCH_ENABLED==='true'&&dispatchConfigured(env)&&actionEnabled(env,'website'))+'"').replace('data-appstore-ready="false"','data-appstore-ready="'+(env.STUDIO_DISPATCH_ENABLED==='true'&&dispatchConfigured(env)&&actionEnabled(env,'appstore'))+'"'),200,'text/html; charset=utf-8');
   if(path==='/client.js')return reply(client,200,'text/javascript; charset=utf-8');
   if(path==='/style.css')return reply(styles,200,'text/css; charset=utf-8');
-  const icon=path.match(/^\/icons\/(iwatch|homestead|renfo)\.png$/);
+  if(path==='/api/account')return reply(await resolveOwnerProfile(session.sub,session.profile));
+  if(path==='/api/account/avatar'){const avatar=await resolveOwnerAvatar(session.sub);return reply(avatar.bytes,200,avatar.type);}
+
+  const icon=path.match(/^\/icons\/(iwatch|homestead|renfo|me)\.png$/);
   if(icon)return reply(await resolveStudioIcon(icon[1]),200,'image/png');
   let smoke=path.match(/^\/api\/smoke\/([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/);
   if(smoke){const id=smoke[1],dispatch=await readJSON(b,'studio/smoke/'+id+'/dispatch.json'),result=await readJSON(b,'studio/smoke/'+id+'/result.json');if(!dispatch||dispatch.requestId!==id)return fail('Smoke request not found',404);const verified=result?.requestId===id&&result.runId===dispatch.runId&&result.status==='verified'?result:null;const workflow=verified?null:await runStatusReader(env)(dispatch);return reply({dispatch,result:verified,workflow});}

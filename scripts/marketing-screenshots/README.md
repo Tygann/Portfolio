@@ -15,7 +15,7 @@ private-workspace/
   resources/
     InterVariable.ttf
     Device Symbols/{iphone.gen3,iphone.duo,ipad.gen2}.png
-    icons/{homestead,iwatch,renfo}.png
+    icons/{homestead,iwatch,renfo}.png  # fixed light originals, never theme-dependent
     bezels/{iphone,duo-outer,duo-inner,ipad}.json
     bezels/<owner-approved devices' PNG artwork>
   captures/<app>/<device>/
@@ -116,3 +116,10 @@ It uses the shared per-app scene/order and Duo posture profiles, requires all
 fifteen Store cards and thirty genuine light/dark responsive website images,
 and preserves the distinct Renfo website Badge by not replacing its asset.
 The package is then validated/uploaded with `review_batch.py` as above.
+
+For a newly reviewed resource bundle, stage the current fixed light originals with
+`npm run icons -- --marketing-dir /private/new-icons` from Portfolio root.
+The command requires a fresh directory and copies only the exact *-light.png icon
+exports, naming them for the renderer's existing fixed-icon contract. Review and
+checksum the new complete bundle before updating its resource pin. It never
+changes active resource bundles or recalculates existing batches.

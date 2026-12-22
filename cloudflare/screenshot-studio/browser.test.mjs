@@ -4,6 +4,7 @@ import http from 'node:http';
 import {createRequire} from 'node:module';
 const {chromium}=createRequire(import.meta.url)('playwright');
 import worker from './worker.mjs';
+const originalFetch=globalThis.fetch;globalThis.fetch=(request,options)=>String(request?.url||request).startsWith('https://tylerkeegan.com/icons/')?Promise.resolve(new Response('offline',{status:503})):originalFetch(request,options);
 import {issueSession} from './auth.mjs';
 import {readFileSync} from 'node:fs';
 import path from 'node:path';

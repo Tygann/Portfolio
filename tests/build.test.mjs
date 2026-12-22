@@ -90,3 +90,27 @@ test('iWatch callback association is restricted to the app, OAuth and Friends pa
   assert.ok(html.includes('no-referrer'));
   assert.ok(!html.includes('<script'));
 });
+
+test('owned app icon variants are generated from current source and all static icon surfaces use a light fallback',async()=>{
+  const {default:sharp}=await import('sharp');
+  const {studioIcon}=await import('../cloudflare/screenshot-studio/icons.mjs');
+  for(const app of ['iwatch','homestead','renfo']){
+    for(const appearance of ['light','dark']){
+      const source=resolve('source-assets/icons/'+app+'-'+appearance+'.png');
+      const actual=await readFile(resolve(root,'icons',app+'-'+appearance+'-web.png'));
+      const expected=await sharp(source).resize(264,264,{fit:'fill'}).png().toBuffer();
+      assert.deepEqual(actual,expected,app+' '+appearance+' web icon');
+    }
+    assert.deepEqual(await readFile(resolve(root,'icons',app+'-web.png')),await readFile(resolve(root,'icons',app+'-light-web.png')));
+    assert.deepEqual(Buffer.from(studioIcon(app)),await sharp(resolve('source-assets/icons/'+app+'-light.png')).resize(64,64,{fit:'fill'}).png().toBuffer());
+    const dark=await readFile(resolve(root,'icons',app+'-dark-web.png'));
+    assert.notDeepEqual(dark,await readFile(resolve(root,'icons',app+'-light-web.png')));
+    const touch=await sharp(resolve(root,'icons','touch-'+app+'.png')).metadata();
+    assert.equal(touch.width,180);assert.equal(touch.height,180);assert.equal(touch.hasAlpha,false);
+    for(const suffix of ['', 'privacy/', 'support/', 'legal/', '404/'].filter(s=>app!=='iwatch'||s!=='404/')){
+      const html=await readFile(resolve(root,app,suffix,'index.html'),'utf8');
+      assert.match(html,new RegExp('rel="icon"[^>]*href="/icons/'+app+'-light-web.png"'));
+      assert.match(html,new RegExp('<picture>[^<]*<source[^>]*srcset="/icons/'+app+'-dark-web.png"[^>]*>[^<]*<img[^>]*src="/icons/'+app+'-light-web.png"'));
+    }
+  }
+});

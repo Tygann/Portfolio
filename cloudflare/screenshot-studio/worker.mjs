@@ -1,5 +1,5 @@
 import { page, client, styles } from './ui.mjs';
-import { studioIcon } from './icons.mjs';
+import { resolveStudioIcon } from './icon-proxy.mjs';
 import { authRoute,authenticated,signInResponse } from './auth.mjs';
 import { importRoute } from './import.mjs';
 import { actionEnabled,dispatchConfigured,dispatchRequest,runStatusReader,reconcileStatus,retryUnclaimed,recordedRetry } from './dispatch.mjs';
@@ -96,7 +96,7 @@ export default {async fetch(request,env,ctx){
   if(path==='/client.js')return reply(client,200,'text/javascript; charset=utf-8');
   if(path==='/style.css')return reply(styles,200,'text/css; charset=utf-8');
   const icon=path.match(/^\/icons\/(iwatch|homestead|renfo)\.png$/);
-  if(icon)return reply(studioIcon(icon[1]),200,'image/png');
+  if(icon)return reply(await resolveStudioIcon(icon[1]),200,'image/png');
   let smoke=path.match(/^\/api\/smoke\/([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/);
   if(smoke){const id=smoke[1],dispatch=await readJSON(b,'studio/smoke/'+id+'/dispatch.json'),result=await readJSON(b,'studio/smoke/'+id+'/result.json');if(!dispatch||dispatch.requestId!==id)return fail('Smoke request not found',404);const verified=result?.requestId===id&&result.runId===dispatch.runId&&result.status==='verified'?result:null;const workflow=verified?null:await runStatusReader(env)(dispatch);return reply({dispatch,result:verified,workflow});}
   let m=path.match(/^\/api\/batches\/(iwatch|homestead|renfo)$/);

@@ -178,3 +178,24 @@ test.describe('mobile appearance dismissal', () => {
     }
   });
 });
+
+for(const width of [390,1440]) for(const system of ['light','dark']) test(`owned app icons follow appearance ${width}px ${system}`,async({page})=>{
+  test.setTimeout(60_000);
+  await page.setViewportSize({width,height:900});
+      await page.emulateMedia({colorScheme:system});
+      for(const route of ['/','/iwatch/','/homestead/','/renfo/','/iwatch/support/','/homestead/privacy/','/renfo/legal/']){
+        await page.goto(route);
+        const app=route.split('/')[1];
+        const icons=app?page.locator('.nav-name picture img, .tile picture img'):page.locator('#work .card:is(.accent-iwatch,.accent-homestead,.accent-renfo) .tile picture img');
+        await icons.evaluateAll(imgs=>{imgs.forEach(i=>i.loading='eager')});
+        const verify=async(theme)=>{
+          await expect.poll(async()=>icons.evaluateAll(imgs=>imgs.length>0&&imgs.every(i=>new URL(i.currentSrc).pathname.endsWith('-'+theme+'-web.png')))).toBe(true);
+        };
+        for(const mode of ['Dark','Light','Auto']){
+          await page.getByRole('button',{name:'Appearance',exact:true}).click();
+          await page.getByRole('menuitemradio',{name:mode,exact:true}).click();
+          await verify(mode==='Auto'?system:mode.toLowerCase());
+        }
+        await expect(page.locator('html')).toHaveAttribute('data-theme',system);
+      }
+});

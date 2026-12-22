@@ -1,6 +1,6 @@
 import { page, client, styles } from './ui.mjs';
 import { resolveStudioIcon } from './icon-proxy.mjs';
-import { authRoute,authenticated,signInResponse } from './auth.mjs';
+import { authRoute,authenticated,signInResponse,studioMark } from './auth.mjs';
 import { importRoute } from './import.mjs';
 import { actionEnabled,dispatchConfigured,dispatchRequest,runStatusReader,reconcileStatus,retryUnclaimed,recordedRetry } from './dispatch.mjs';
 const APPS=['iwatch','homestead','renfo'], HEX=/^[0-9a-f]{64}$/;
@@ -96,7 +96,7 @@ export default {async fetch(request,env,ctx){
   if(path==='/client.js')return reply(client,200,'text/javascript; charset=utf-8');
   if(path==='/style.css')return reply(styles,200,'text/css; charset=utf-8');
   // Generic Studio mark; served only after the existing owner-session check.
-  if(path==='/favicon.svg')return reply('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#345F91"/><path d="M7 12V8a1 1 0 0 1 1-1h4M20 7h4a1 1 0 0 1 1 1v4M25 20v4a1 1 0 0 1-1 1h-4M12 25H8a1 1 0 0 1-1-1v-4" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="16" r="5" fill="none" stroke="#fff" stroke-width="2.5"/></svg>',200,'image/svg+xml; charset=utf-8');
+  if(path==='/favicon.svg')return reply(studioMark,200,'image/svg+xml; charset=utf-8');
 
   const icon=path.match(/^\/icons\/(iwatch|homestead|renfo|me)\.png$/);
   if(icon)return reply(await resolveStudioIcon(icon[1]),200,'image/png');

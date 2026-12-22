@@ -30,20 +30,34 @@ PROOF_WORKFLOW_EXPLICIT_PATH=f'/v1/ciWorkflows/{WORKFLOW}?'+urlencode({
     'fields[ciWorkflows]':'name,lastModifiedDate,product,repository,xcodeVersion,macOsVersion',
 })
 
+def proof_resource_id(key,value):
+    # Apple's macOS IDs are opaque (the API documentation uses build-string IDs).
+    # Exact selected name/build and matching included resource are checked below.
+    return isinstance(value,str) and bool(re.fullmatch(r'[A-Za-z0-9_.:-]{1,128}',value) if key=='macOsVersion' else UUID.fullmatch(value))
+
 def proof_linkage(response,key):
     w=response['data'];rels=w['relationships'];raw=rels.get(key,{})
+    if key=='macOsVersion' and not isinstance(raw,dict):
+        print('Proof macOS linkage: missing relationship object',flush=True);return None
     require(isinstance(raw,dict),'invalid proof relationship '+key)
     if 'data' not in raw:return None
     data=raw['data']
-    require(isinstance(data,dict) and data.get('type')==PROOF_RELATIONS[key] and
-            isinstance(data.get('id'),str) and UUID.fullmatch(data['id']),'invalid proof relationship '+key)
+    if key=='macOsVersion':
+        if not isinstance(data,dict):
+            print('Proof macOS linkage: null or missing data object',flush=True);return None
+        # An explicitly different relationship type is a conflict, not omission.
+        require(data.get('type') in (None,PROOF_RELATIONS[key]),'invalid proof relationship '+key)
+        if data.get('type') is None or not proof_resource_id(key,data.get('id')):
+            print('Proof macOS linkage: unusable opaque identifier',flush=True);return None
+    require(isinstance(data,dict) and data.get('type')==PROOF_RELATIONS[key] and proof_resource_id(key,data.get('id')),
+            'invalid proof relationship '+key)
     return data['id']
 
 def proof_included(response,key,expected=None):
     matches=[v for v in response.get('included',[]) if v.get('type')==PROOF_RELATIONS[key]]
     require(len(matches)==1,'missing or ambiguous proof included '+key)
     v=matches[0]
-    require(isinstance(v.get('id'),str) and UUID.fullmatch(v['id']) and (expected is None or v['id']==expected),
+    require(proof_resource_id(key,v.get('id')) and (expected is None or v['id']==expected),
             'wrong proof included '+key)
     return v
 
@@ -55,7 +69,8 @@ def proof_relationship_response(client):
     known={key:proof_linkage(original,key) for key in PROOF_RELATIONS}
     for key,value in known.items():
         print('Proof relationship '+key+': '+('linked' if value is not None else 'omitted'),flush=True)
-    if None in known.values():
+    mac_matches=[v for v in original.get('included',[]) if v.get('type')==PROOF_RELATIONS['macOsVersion']]
+    if None in known.values() or not mac_matches:
         explicit=client.req('GET',PROOF_WORKFLOW_EXPLICIT_PATH)
         ew=explicit['data'];ea=ew['attributes']
         require(ew['id']==WORKFLOW and ew.get('type')=='ciWorkflows' and ea.get('name')==attrs.get('name') and

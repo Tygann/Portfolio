@@ -7,7 +7,7 @@ RID='11111111-1111-4111-8111-111111111111'
 RUN='22222222-2222-4222-8222-222222222222'
 REF='33333333-3333-4333-8333-333333333333'
 ROW={'role':'ipad','appearance':'dark','workflowId':WORKFLOW,'productId':PRODUCT,'branch':BRANCH,'scheme':SCHEME,'sha':'a'*40,'workflowFingerprint':'b'*64}
-CONFIG={'schemaVersion':1,'row':ROW,'artifactHosts':['cvws.icloud-content.com'],'postTestApps':['iwatch'],'postTestLogPolicy':{'fileNameTemplate':'{product} Build {build} Logs for {scheme} test-without-building on {device}.zip','format':'zip','members':['post.log']}}
+CONFIG={'schemaVersion':1,'row':ROW,'artifactHosts':['cvws.icloud-content.com'],'postTestApps':['iwatch'],'postTestLogPolicy':{'fileNameTemplate':'{product} Build {build} Logs for {scheme} test-without-building on {device}.zip','format':'zip','members':['{product} Build {build} Logs for {scheme} test-without-building on {device}/ci_post_xcodebuild.log']}}
 class Memory:
  def __init__(self): self.objects={};self.key='a'*32;self.secret='b'*64
  def read(self,path,limit,optional=False):
@@ -41,13 +41,20 @@ class ProofTests(unittest.TestCase):
    with self.assertRaises(ValueError):validate_discovery_config(invalid)
  def test_log_policy_metadata_does_not_print_content_or_accept_traversal(self):
   b=io.BytesIO()
-  with zipfile.ZipFile(b,'w') as z:z.writestr('post.log','secret-looking log payload never exposed')
+  base='iWatch Build 189 Logs for iWatch-MarketingCapture test-without-building on iPad Pro 13-inch (M5) (default runtime)'
+  with zipfile.ZipFile(b,'w') as z:
+   z.writestr(base+'/ci_pre_xcodebuild.log','');z.writestr(base+'/xcodebuild-test-without-building.log','secret-looking log payload never exposed')
   facts=describe_prior_log('iWatch Build 189 Logs for iWatch-MarketingCapture test-without-building on iPad Pro 13-inch (M5) (default runtime).zip',b.getvalue())
   self.assertEqual(facts['fileNameTemplate'],'{product} Build {build} Logs for {scheme} test-without-building on {device} (default runtime).zip')
-  self.assertEqual(facts['members'],['post.log']);self.assertNotIn('payload',str(facts))
+  self.assertEqual(facts['members'],[facts['fileNameTemplate'][:-4]+'/ci_post_xcodebuild.log']);self.assertNotIn('payload',str(facts))
   b=io.BytesIO()
   with zipfile.ZipFile(b,'w') as z:z.writestr('../danger','bad')
   with self.assertRaises(ValueError):describe_prior_log('iWatch Build 189 Logs for iWatch-MarketingCapture test-without-building on iPad Pro 13-inch (M5) (default runtime).zip',b.getvalue())
+ def test_proof_policy_requires_dynamic_post_script_member(self):
+  c=copy.deepcopy(CONFIG);c['postTestLogPolicy']['members']=['post.log']
+  with self.assertRaises(ValueError):validate_config(c)
+  c=copy.deepcopy(CONFIG);c['postTestLogPolicy']['members']=[c['postTestLogPolicy']['fileNameTemplate'][:-4]+'/../ci_post_xcodebuild.log']
+  with self.assertRaises(ValueError):validate_config(c)
  def test_exact_fixed_row_and_policy(self):
   self.assertEqual(validate_config(CONFIG),ROW)
   for key,value in [('role','iphone'),('appearance','both'),('branch','main'),('workflowId',RUN),('productId',RUN),('scheme','Renfo')]:

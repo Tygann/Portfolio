@@ -8,8 +8,10 @@ from apple_native_proof import *
 RID='11111111-1111-4111-8111-111111111111'
 RUN='22222222-2222-4222-8222-222222222222'
 REF='33333333-3333-4333-8333-333333333333'
-ROW={'role':'ipad','appearance':'dark','workflowId':WORKFLOW,'productId':PRODUCT,'branch':BRANCH,'scheme':SCHEME,'sha':'a'*40,'workflowFingerprint':'b'*64}
-CONFIG={'schemaVersion':1,'row':ROW,'artifactHosts':['cvws.icloud-content.com'],'postTestApps':['iwatch'],'postTestLogPolicy':{'fileNameTemplate':'{product} Build {build} Logs for {scheme} test-without-building on {device}.zip','format':'zip','members':['{product} Build {build} Logs for {scheme} test-without-building on {device}/ci_post_xcodebuild.log']}}
+ROW={'role':'ipad','appearance':'dark','workflowId':WORKFLOW,'productId':PRODUCT,'branch':BRANCH,'scheme':SCHEME,'sha':PROOF_SOURCE,'workflowFingerprint':'b'*64}
+OBSERVATION={'workflowId':WORKFLOW,'productId':PRODUCT,'uiModifiedMinuteUTC':'2025-02-03T04:05Z','name':PROOF_MACOS_NAME,'build':PROOF_MACOS_BUILD}
+ATTESTATION={**OBSERVATION,'apiLastModifiedDate':'2025-02-03T04:05:00Z','apiLinkage':None}
+CONFIG={'schemaVersion':1,'macOSObservation':OBSERVATION,'macOSLinkageNull':True,'row':ROW,'artifactHosts':['cvws.icloud-content.com'],'postTestApps':['iwatch'],'postTestLogPolicy':{'fileNameTemplate':'{product} Build {build} Logs for {scheme} test-without-building on {device}.zip','format':'zip','members':['{product} Build {build} Logs for {scheme} test-without-building on {device}/ci_post_xcodebuild.log']}}
 class Memory:
  def __init__(self): self.objects={};self.key='a'*32;self.secret='b'*64
  def read(self,path,limit,optional=False):
@@ -22,7 +24,7 @@ class Memory:
   if not self.create(path,data):assert self.objects[path]==data
 class ProofTests(unittest.TestCase):
  def workflow_response(self):
-  attrs={'name':'Marketing Matrix iPad (Private)','lastModifiedDate':'2026-12-22T18:12:00Z'}
+  attrs={'name':'Marketing Matrix iPad (Private)','lastModifiedDate':'2025-02-03T04:05:00Z'}
   resources={
    'product':('ciProducts',PRODUCT,{'name':'iWatch'}),
    'repository':('scmRepositories',REF,{'ownerName':'Tygann','repositoryName':'iWatch'}),
@@ -32,12 +34,12 @@ class ProofTests(unittest.TestCase):
  def test_discovery_fingerprint_prevalidates_and_emits_only_hash(self):
   c=Mock();res=self.workflow_response();c.req.return_value=res
   expected=hashv({'product':PRODUCT,'repository':REF,'attributes':res['data']['attributes'],'xcodeVersion':PINNED_XCODE[0],'macOsVersion':RUN})
-  with patch('apple_native_proof.workflow_snapshot',return_value=REF) as validate:
-   self.assertEqual(discover_workflow_fingerprint(c),expected)
+  with patch('apple_native_proof.verify_remote_head') as head,patch('apple_native_proof.workflow_snapshot',return_value=REF) as validate:
+   d=discover_workflow_fingerprint(c,OBSERVATION);self.assertEqual(d['workflowFingerprint'],expected);self.assertFalse(d['macOSLinkageNull']);self.assertEqual(set(d),{'workflowFingerprint','macOSLinkageNull'})
    self.assertEqual(validate.call_args.args[2]['workflowFingerprint'],expected)
-   self.assertIsInstance(validate.call_args.args[0],ProofWorkflowClient)
+   self.assertIsInstance(validate.call_args.args[0],ProofWorkflowClient);head.assert_called_once_with('iwatch',validate.call_args.args[2])
   res['data']['attributes']['name']='Default'
-  with self.assertRaises(ValueError):discover_workflow_fingerprint(c)
+  with self.assertRaises(ValueError):discover_workflow_fingerprint(c,OBSERVATION)
  def test_proof_relationship_retry_is_exact_and_uses_authoritative_links_only(self):
   current=self.workflow_response();del current['data']['relationships']['macOsVersion']
   explicit=self.workflow_response()
@@ -100,6 +102,51 @@ class ProofTests(unittest.TestCase):
   c=Mock();c.req.return_value={'data':{'id':REF}}
   self.assertEqual(ProofWorkflowClient(c).req('GET','/v1/ciBuildRuns/'+REF),{'data':{'id':REF}})
   c.req.assert_called_once_with('GET','/v1/ciBuildRuns/'+REF)
+ def test_ui_attestation_is_exact_workflow_minute_and_immutable_api_timestamp(self):
+  current=self.workflow_response();current['data']['relationships']['macOsVersion']={'data':None};current['included']=current['included'][:-1]
+  c=Mock();c.req.side_effect=[current,copy.deepcopy(current)]
+  pc=ProofWorkflowClient(c,OBSERVATION)
+  normalized=pc.req('GET',PROOF_WORKFLOW_PATH)
+  self.assertIsNone(pc.fingerprint_macos(normalized['data']))
+  self.assertEqual(pc.attestation,ATTESTATION)
+  # Missing link remains null, not a synthetic provider ID.
+  self.assertIsNone(normalized['data']['relationships']['macOsVersion']['data'])
+  for change in ('timestamp','minute','workflow','product','valid-link-conflict'):
+   new=copy.deepcopy(current)
+   if change=='timestamp':new['data']['attributes']['lastModifiedDate']='2025-02-03T04:05:59Z'
+   if change=='minute':new['data']['attributes']['lastModifiedDate']='2025-02-03T04:06:00Z'
+   if change=='workflow':new['data']['id']=RUN
+   if change=='product':new['data']['relationships']['product']=link('ciProducts',RUN)
+   if change=='valid-link-conflict':new=self.workflow_response()
+   c=Mock();c.req.side_effect=[new,copy.deepcopy(new)]
+   recheck=ProofWorkflowClient(c,OBSERVATION,expected_null=True);recheck.attestation=ATTESTATION
+   with self.subTest(change=change),self.assertRaises(ValueError):recheck.req('GET',PROOF_WORKFLOW_PATH)
+  missing=self.workflow_response();missing['data']['relationships']['macOsVersion']={'data':None};missing['included']=missing['included'][:-1]
+  c=Mock();c.req.side_effect=[missing,copy.deepcopy(missing)]
+  with self.assertRaises(ValueError):ProofWorkflowClient(c).req('GET',PROOF_WORKFLOW_PATH)
+ def test_protected_observation_and_fingerprint_bind_exact_timestamp_without_public_metadata(self):
+  for date in ('2025-02-03T04:05:00Z','2025-02-03T04:05:01Z'):
+   current=self.workflow_response();current['data']['attributes']['lastModifiedDate']=date
+   current['data']['relationships']['macOsVersion']={'data':None};current['included']=current['included'][:-1]
+   c=Mock();c.req.side_effect=[current,copy.deepcopy(current)]
+   with patch('apple_native_proof.verify_remote_head'),patch('apple_native_proof.workflow_snapshot',return_value=REF):
+    result=discover_workflow_fingerprint(c,OBSERVATION)
+   self.assertEqual(set(result),{'workflowFingerprint','macOSLinkageNull'})
+   self.assertNotIn(date,str(result));self.assertNotIn(str(OBSERVATION),str(result))
+   if date.endswith('00Z'):first=result['workflowFingerprint']
+   else:self.assertNotEqual(first,result['workflowFingerprint'])
+  with self.assertRaises(ValueError):validate_config(dict(CONFIG,macOSLinkageNull=False))
+ def test_proof_host_build_required_in_exact_authenticated_receipt(self):
+  from apple_post_test import receipt_fields,check_receipt
+  record={'requestId':RID,'app':'iwatch','macOSBuild':PROOF_MACOS_BUILD,'proofWorkflowId':WORKFLOW,'proofProductId':PRODUCT};run={'row':ROW,'runId':RUN,'actionId':REF,'buildNumber':190}
+  received=receipt_fields(record,run,b'archive')
+  self.assertEqual(received['macOSBuild'],'26C62')
+  self.assertEqual(check_receipt(received,record,run),received)
+  for value in ('26C63',None):
+   altered=dict(received,macOSBuild=value)
+   with self.assertRaises(ValueError):check_receipt(altered,record,run)
+  invalid=dict(record,app='renfo')
+  with self.assertRaises(ValueError):receipt_fields(invalid,run,b'archive')
  def test_discovery_diagnostics_disclose_only_fixed_categories(self):
   private='untrusted sensitive response body https://signed.example/token'
   cases=[
@@ -116,15 +163,15 @@ class ProofTests(unittest.TestCase):
    self.assertEqual(safe_discovery_reason(exc),wanted)
    self.assertNotIn(private,safe_discovery_reason(exc))
  def test_discovery_runs_both_independent_read_only_checks_and_fails_closed(self):
-  c=Mock(); data={'runId':RUN,'sourceRefId':REF,'actionId':'44444444-4444-4444-8444-444444444444','artifactId':'55555555-5555-4555-8555-555555555555'}
+  c=Mock(); data={'runId':RUN,'sourceRefId':REF,'actionId':'44444444-4444-4444-8444-444444444444','artifactId':'55555555-5555-4555-8555-555555555555','uiMacOSObservation':OBSERVATION}
   s=io.StringIO()
   with patch('apple_native_proof.discover_workflow_fingerprint',side_effect=RuntimeError('Apple request failed: HTTP 403')) as workflow,patch('apple_native_proof.discover_prior_log',side_effect=ValueError('private body must not escape')) as control,redirect_stdout(s):
    with self.assertRaisesRegex(ValueError,'read-only discovery incomplete'):run_discovery(c,data)
-  workflow.assert_called_once_with(c);control.assert_called_once_with(c,data)
+  workflow.assert_called_once_with(c,OBSERVATION);control.assert_called_once_with(c,data)
   self.assertIn('workflow snapshot): Apple HTTP 403',s.getvalue());self.assertIn('prior action and log): unrecognized validation failure',s.getvalue())
   self.assertNotIn('private body',s.getvalue());c.req.assert_not_called()
-  with patch('apple_native_proof.discover_workflow_fingerprint',return_value='a'*64),patch('apple_native_proof.discover_prior_log',return_value={'format':'zip'}):
-   self.assertEqual(run_discovery(c,data),{'workflowFingerprint':'a'*64,'logPolicy':{'format':'zip'}})
+  with patch('apple_native_proof.discover_workflow_fingerprint',return_value={'workflowFingerprint':'a'*64,'macOSLinkageNull':True}),patch('apple_native_proof.discover_prior_log',return_value={'format':'zip'}):
+   self.assertEqual(run_discovery(c,data),{'workflowFingerprint':'a'*64,'macOSLinkageNull':True,'logPolicy':{'format':'zip'}})
   with patch('apple_native_proof.discover_workflow_fingerprint') as workflow,patch('apple_native_proof.discover_prior_log') as control:
    with self.assertRaises(ValueError):run_discovery(c,{'private':'invalid'})
   workflow.assert_not_called();control.assert_not_called()
@@ -134,7 +181,7 @@ class ProofTests(unittest.TestCase):
    self.assertIn('${{ secrets.'+name+' }}',source)
    self.assertNotIn('${{ vars.'+name+' }}',source)
  def test_discovery_ids_are_supplied_only_by_protected_config(self):
-  data={'runId':RUN,'sourceRefId':REF,'actionId':'44444444-4444-4444-8444-444444444444','artifactId':'55555555-5555-4555-8555-555555555555'}
+  data={'runId':RUN,'sourceRefId':REF,'actionId':'44444444-4444-4444-8444-444444444444','artifactId':'55555555-5555-4555-8555-555555555555','uiMacOSObservation':OBSERVATION}
   self.assertEqual(validate_discovery_config(data),data)
   for invalid in ({},dict(data,artifactId='../../danger'),dict(data,app='renfo')):
    with self.assertRaises(ValueError):validate_discovery_config(invalid)
@@ -196,7 +243,7 @@ class ProofTests(unittest.TestCase):
   from PIL import Image
   png=io.BytesIO(); Image.new('RGB',(2752,2064),'black').save(png,format='PNG'); pixels=png.getvalue()
   ready={'row':ROW,'sourceRefId':REF,'runId':RUN,'actionId':'44444444-4444-4444-8444-444444444444','buildNumber':190}
-  logid='55555555-5555-4555-8555-555555555555';record={'requestId':RID,'app':'iwatch'}
+  logid='55555555-5555-4555-8555-555555555555';record={'requestId':RID,'app':'iwatch','macOSBuild':PROOF_MACOS_BUILD,'proofWorkflowId':WORKFLOW,'proofProductId':PRODUCT}
   manifest={'schemaVersion':1,'app':'iWatch','source':{'kind':'xcode-cloud-native','result':'passed','runID':RUN},'width':2752,'height':2064,'build':{'baseSHA':ROW['sha'],'device':'iPad Pro 13-inch (M5)','orientation':'landscape','posture':None,'profile':'ipad','osVersion':'27.3','osBuild':'24C64'},'files':{}}
   archive=io.BytesIO()
   with zipfile.ZipFile(archive,'w') as z:

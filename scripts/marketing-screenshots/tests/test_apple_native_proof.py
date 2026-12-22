@@ -45,6 +45,22 @@ class ProofTests(unittest.TestCase):
    'xcodeVersion':('ciXcodeVersions',PINNED_XCODE[0],{'name':PINNED_XCODE[1],'version':PINNED_XCODE[2]}),
    'macOsVersion':('ciMacOsVersions',RUN,{'name':'macOS Golden Gate 27.3.1','version':'26C91'})}
   return {'data':{'id':WORKFLOW,'type':'ciWorkflows','attributes':attrs,'relationships':{k:link(t,i) for k,(t,i,a) in resources.items()}},'included':[{'type':t,'id':i,'attributes':a} for t,i,a in resources.values()]}
+ def test_linked_latest_release_alias_requires_exact_resolution_or_stable_alias(self):
+  name=OBSERVATION['name'];build=OBSERVATION['build']
+  for alias in ('Latest Release',f'Latest Release (Currently {name} ({build}))'):
+   for version in (build,'latestRelease','latest-release','latest_release','latestStable','stable','latest'):
+    result=self.workflow_response();result['included'][-1]['attributes']={'name':alias,'version':version}
+    c=Mock();c.req.return_value=result
+    self.assertEqual(ProofWorkflowClient(c,OBSERVATION,expected_null=False).req('GET',PROOF_WORKFLOW_PATH),result)
+  for name,version in (('Latest Beta or Release','latest'),('Latest Release','26D5036g'),('Latest Release','26C92'),
+      ('Latest Release (Currently macOS Other 27.4 (26D98))','latest'),('Other','stable'),('Latest Release','unrecognized')):
+   result=self.workflow_response();result['included'][-1]['attributes']={'name':name,'version':version}
+   c=Mock();c.req.return_value=result
+   with self.assertRaises(ValueError):ProofWorkflowClient(c,OBSERVATION,expected_null=False).req('GET',PROOF_WORKFLOW_PATH)
+  # A bare alias with no protected observation is never enough.
+  result=self.workflow_response();result['included'][-1]['attributes']={'name':'Latest Release','version':'latest'}
+  c=Mock();c.req.return_value=result
+  with self.assertRaises(ValueError):ProofWorkflowClient(c).req('GET',PROOF_WORKFLOW_PATH)
  def test_discovery_fingerprint_prevalidates_and_emits_only_hash(self):
   c=Mock();c.list.return_value=stable_catalog();res=self.workflow_response();c.req.return_value=res
   expected=hashv({'product':PRODUCT,'repository':REF,'attributes':res['data']['attributes'],'xcodeVersion':PINNED_XCODE[0],'macOsVersion':RUN})

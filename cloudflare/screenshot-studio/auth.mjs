@@ -49,7 +49,7 @@ export async function authRoute(req,env,fetcher=fetch){
   const now=Date.now(),state=random(),verifier=random();
   const c=await sign({kind:'oauth',host:env.STUDIO_HOST,state,verifier,iat:now,exp:now+TEN_MINUTES},env);
   const authorize=new URL('https://github.com/login/oauth/authorize');
-  authorize.search=new URLSearchParams({client_id:env.GITHUB_CLIENT_ID,redirect_uri:callback,state,code_challenge:b64(await crypto.subtle.digest('SHA-256',te.encode(verifier))),code_challenge_method:'S256',scope:'',allow_signup:'false'});
+  authorize.search=new URLSearchParams({client_id:env.GITHUB_CLIENT_ID,redirect_uri:callback,state,code_challenge:b64(await crypto.subtle.digest('SHA-256',te.encode(verifier))),code_challenge_method:'S256',scope:'',allow_signup:'false'}).toString();
   return redirect(authorize.toString(),cookie(STATE,c,TEN_MINUTES/1000));
  }
  const transaction=await verify(getCookie(req,STATE),env,'oauth',TEN_MINUTES);

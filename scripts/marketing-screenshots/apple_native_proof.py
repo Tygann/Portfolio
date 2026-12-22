@@ -6,7 +6,7 @@ from capture_hosted import Transport
 from review_batch import BUCKET
 from fixture_transport import HOST
 from xcode_capture import (UUID,SHA,CloudClient,token_factory,verify_remote_head,workflow_snapshot,obj,link,
-                           require,canonical,hashv,normalize,DEVICES)
+                           require,canonical,hashv,normalize,DEVICES,relation)
 from apple_post_test import (validate_post_policy,wait_post,identity,lease_path,native_path,
     authenticated_log_receipt,verify_archive,unpack_native,source_expected,sign_verified_receipt,receipt_path,
     verify_post_run,MAX_LOG,MAX_LOG_MEMBER,_safe_member)
@@ -107,6 +107,16 @@ def validate_discovery_config(data):
     require(isinstance(data,dict) and set(data)=={"runId","sourceRefId","actionId","artifactId"} and all(isinstance(v,str) and UUID.fullmatch(v) for v in data.values()),"invalid private prior log identity")
     return data
 
+def discover_workflow_fingerprint(client):
+    w=client.req('GET',f'/v1/ciWorkflows/{WORKFLOW}?include=repository,product,xcodeVersion,macOsVersion')['data']
+    attrs=w['attributes'];require(w['id']==WORKFLOW and relation(w,'product')==PRODUCT and attrs.get('name')=='Marketing Matrix iPad (Private)','wrong Apple proof workflow')
+    fp=hashv({'product':PRODUCT,'repository':relation(w,'repository'),'attributes':attrs,'xcodeVersion':relation(w,'xcodeVersion'),'macOsVersion':relation(w,'macOsVersion')})
+    # Reuse the regular strict verifier for exact manual branch, test-only action,
+    # destination, no release and selected Xcode/runtime. Re-read, don't trust first GET.
+    row={'role':'ipad','appearance':'dark','workflowId':WORKFLOW,'productId':PRODUCT,'branch':BRANCH,'scheme':SCHEME,'sha':'771e30ee202f62bd8397f298ec078120bcb7abe1','workflowFingerprint':fp}
+    workflow_snapshot(client,'iwatch',row)
+    return fp
+
 def discover_prior_log(client,discovery):
     ids=validate_discovery_config(discovery)
     # This exact, already completed and user-authorized iPad action is read only.
@@ -132,7 +142,9 @@ def main():
     execute=os.environ.get('EXECUTE')=='true'
     if os.environ.get('DISCOVER_LOG_POLICY')=='true':
         require(not execute,'read-only log policy discovery cannot start a proof')
-        print(json.dumps(discover_prior_log(client,json.loads(os.environ['ASC_NATIVE_POST_TEST_DISCOVERY_CONFIG'])),sort_keys=True));return
+        metadata=discover_prior_log(client,json.loads(os.environ['ASC_NATIVE_POST_TEST_DISCOVERY_CONFIG']))
+        fingerprint=discover_workflow_fingerprint(client)
+        print(json.dumps({'logPolicy':metadata,'workflowFingerprint':fingerprint},sort_keys=True));return
     t=Transport(os.environ['MARKETING_R2_WRITER_ACCESS_KEY_ID'],os.environ['MARKETING_R2_WRITER_SECRET_ACCESS_KEY'])
     config=json.loads(os.environ['ASC_NATIVE_POST_TEST_PROOF_CONFIG'])
     result=run_proof(t,client,config,os.environ['PROOF_ID'],os.environ['GITHUB_RUN_ID'],execute)

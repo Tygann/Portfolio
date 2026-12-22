@@ -19,6 +19,16 @@ class Memory:
  def exact(self,path,data):
   if not self.create(path,data):assert self.objects[path]==data
 class ProofTests(unittest.TestCase):
+ def test_discovery_fingerprint_prevalidates_and_emits_only_hash(self):
+  c=Mock(); attrs={'name':'Marketing Matrix iPad (Private)'}
+  res={'data':{'id':WORKFLOW,'attributes':attrs,'relationships':{'product':link('ciProducts',PRODUCT),'repository':link('scmRepositories',REF),'xcodeVersion':link('ciXcodeVersions',RUN),'macOsVersion':link('ciMacOsVersions',REF)}}}
+  c.req.return_value=res
+  expected=hashv({'product':PRODUCT,'repository':REF,'attributes':attrs,'xcodeVersion':RUN,'macOsVersion':REF})
+  with patch('apple_native_proof.workflow_snapshot',return_value=REF) as validate:
+   self.assertEqual(discover_workflow_fingerprint(c),expected)
+   self.assertEqual(validate.call_args.args[2]['workflowFingerprint'],expected)
+  res['data']['attributes']['name']='Default'
+  with self.assertRaises(ValueError):discover_workflow_fingerprint(c)
  def test_discovery_ids_are_supplied_only_by_protected_config(self):
   data={'runId':RUN,'sourceRefId':REF,'actionId':'44444444-4444-4444-8444-444444444444','artifactId':'55555555-5555-4555-8555-555555555555'}
   self.assertEqual(validate_discovery_config(data),data)

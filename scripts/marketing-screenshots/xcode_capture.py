@@ -315,6 +315,9 @@ def import_all(client,config,app,runs,workspace):
     require(all(r["row"] in configrows for r in runs),"run configuration mismatch")
     output=workspace/"captures"/app;require(not output.exists(),"never overwrite captures")
     records=[match_run(client,r) for r in runs];require(all(records),"Apple capture still pending")
+    for original,verified in zip(runs,records):
+        require(all(original[k]==verified[k] for k in ("actionId","artifactId","artifactName","artifactBytes","buildNumber") if k in original),
+                "ready artifact identity changed after journal")
     with tempfile.TemporaryDirectory(dir=workspace,prefix=".native-") as td:
         temp=Path(td)
         source_checkout(app,records[0]["row"],temp/"source")

@@ -21,16 +21,58 @@ class Memory:
  def exact(self,path,data):
   if not self.create(path,data):assert self.objects[path]==data
 class ProofTests(unittest.TestCase):
+ def workflow_response(self):
+  attrs={'name':'Marketing Matrix iPad (Private)','lastModifiedDate':'2026-12-22T18:12:00Z'}
+  resources={
+   'product':('ciProducts',PRODUCT,{'name':'iWatch'}),
+   'repository':('scmRepositories',REF,{'ownerName':'Tygann','repositoryName':'iWatch'}),
+   'xcodeVersion':('ciXcodeVersions',PINNED_XCODE[0],{'name':PINNED_XCODE[1],'version':PINNED_XCODE[2]}),
+   'macOsVersion':('ciMacOsVersions',RUN,{'name':'macOS Golden Gate 27.3','version':'26C62'})}
+  return {'data':{'id':WORKFLOW,'type':'ciWorkflows','attributes':attrs,'relationships':{k:link(t,i) for k,(t,i,a) in resources.items()}},'included':[{'type':t,'id':i,'attributes':a} for t,i,a in resources.values()]}
  def test_discovery_fingerprint_prevalidates_and_emits_only_hash(self):
-  c=Mock(); attrs={'name':'Marketing Matrix iPad (Private)'}
-  res={'data':{'id':WORKFLOW,'attributes':attrs,'relationships':{'product':link('ciProducts',PRODUCT),'repository':link('scmRepositories',REF),'xcodeVersion':link('ciXcodeVersions',RUN),'macOsVersion':link('ciMacOsVersions',REF)}}}
-  c.req.return_value=res
-  expected=hashv({'product':PRODUCT,'repository':REF,'attributes':attrs,'xcodeVersion':RUN,'macOsVersion':REF})
+  c=Mock();res=self.workflow_response();c.req.return_value=res
+  expected=hashv({'product':PRODUCT,'repository':REF,'attributes':res['data']['attributes'],'xcodeVersion':PINNED_XCODE[0],'macOsVersion':RUN})
   with patch('apple_native_proof.workflow_snapshot',return_value=REF) as validate:
    self.assertEqual(discover_workflow_fingerprint(c),expected)
    self.assertEqual(validate.call_args.args[2]['workflowFingerprint'],expected)
+   self.assertIsInstance(validate.call_args.args[0],ProofWorkflowClient)
   res['data']['attributes']['name']='Default'
   with self.assertRaises(ValueError):discover_workflow_fingerprint(c)
+ def test_proof_relationship_retry_is_exact_and_uses_authoritative_links_only(self):
+  current=self.workflow_response();del current['data']['relationships']['macOsVersion']
+  explicit=self.workflow_response()
+  c=Mock();c.req.side_effect=[current,explicit]
+  normalized=ProofWorkflowClient(c).req('GET',PROOF_WORKFLOW_PATH)
+  self.assertEqual(normalized,self.workflow_response())
+  self.assertNotIn('macOsVersion',current['data']['relationships'])
+  self.assertEqual([x.args[:2] for x in c.req.call_args_list],[('GET',PROOF_WORKFLOW_PATH),('GET',PROOF_WORKFLOW_EXPLICIT_PATH)])
+ def test_proof_omitted_relation_can_use_unique_explicitly_included_resource(self):
+  current=self.workflow_response();del current['data']['relationships']['macOsVersion'];del current['data']['relationships']['repository']
+  explicit=copy.deepcopy(current);c=Mock();c.req.side_effect=[current,explicit]
+  normalized=ProofWorkflowClient(c).req('GET',PROOF_WORKFLOW_PATH)
+  self.assertEqual(normalized,self.workflow_response())
+ def test_proof_relation_repair_rejects_changed_or_unverified_data(self):
+  for defect in ('name','timestamp','id','conflict','missing','duplicate','wrong-name','wrong-build','wrong-type','explicit-null','initial-null'):
+   current=self.workflow_response();del current['data']['relationships']['macOsVersion'];explicit=self.workflow_response()
+   if defect=='name':explicit['data']['attributes']['name']='Other'
+   if defect=='timestamp':explicit['data']['attributes']['lastModifiedDate']='changed'
+   if defect=='id':explicit['data']['id']=REF
+   if defect=='conflict':explicit['data']['relationships']['repository']=link('scmRepositories',RUN)
+   if defect=='missing':
+    del explicit['data']['relationships']['macOsVersion'];explicit['included']=[i for i in explicit['included'] if i['type']!='ciMacOsVersions']
+   if defect=='duplicate':explicit['included'].append(copy.deepcopy(explicit['included'][-1]))
+   if defect=='wrong-name':explicit['included'][-1]['attributes']['name']='Other macOS'
+   if defect=='wrong-build':explicit['included'][-1]['attributes']['version']='wrong'
+   if defect=='wrong-type':explicit['data']['relationships']['macOsVersion']=link('ciProducts',RUN)
+   if defect=='explicit-null':explicit['data']['relationships']['macOsVersion']={'data':None}
+   if defect=='initial-null':current['data']['relationships']['macOsVersion']={'data':None}
+   c=Mock();c.req.side_effect=[current,explicit]
+   with self.subTest(defect=defect),self.assertRaises(ValueError):ProofWorkflowClient(c).req('GET',PROOF_WORKFLOW_PATH)
+   self.assertTrue(all(x.args[0]=='GET' for x in c.req.call_args_list))
+ def test_proof_adapter_leaves_regular_client_and_unrelated_reads_untouched(self):
+  c=Mock();c.req.return_value={'data':{'id':REF}}
+  self.assertEqual(ProofWorkflowClient(c).req('GET','/v1/ciBuildRuns/'+REF),{'data':{'id':REF}})
+  c.req.assert_called_once_with('GET','/v1/ciBuildRuns/'+REF)
  def test_discovery_diagnostics_disclose_only_fixed_categories(self):
   private='untrusted sensitive response body https://signed.example/token'
   cases=[

@@ -1,13 +1,14 @@
 """One manually approved iWatch iPad-only Apple-native transfer proof. No delivery."""
-import hashlib,io,json,os,re,tempfile,zipfile
+import copy,hashlib,io,json,os,re,tempfile,zipfile
 from pathlib import Path
 from urllib.error import URLError
+from urllib.parse import urlencode
 from PIL import Image
 from capture_hosted import Transport
 from review_batch import BUCKET
 from fixture_transport import HOST
 from xcode_capture import (UUID,SHA,CloudClient,token_factory,verify_remote_head,workflow_snapshot,obj,link,
-                           require,canonical,hashv,normalize,DEVICES,relation)
+                           require,canonical,hashv,normalize,DEVICES,relation,PINNED_XCODE)
 from apple_post_test import (validate_post_policy,wait_post,identity,lease_path,native_path,
     authenticated_log_receipt,verify_archive,unpack_native,source_expected,sign_verified_receipt,receipt_path,
     verify_post_run,MAX_LOG,MAX_LOG_MEMBER,_safe_member)
@@ -18,6 +19,84 @@ PRODUCT='591B1BB7-A9BA-4254-B950-065D4D7BB10C'
 BRANCH='arc/iwatch-native-matrix'
 SCHEME='iWatch-MarketingCapture'
 PROOF_UUID=re.compile(r'[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}')
+
+# Apple sometimes omits relationship linkage in its default workflow response.
+# Only this one approved workflow may recover missing linkage using the explicitly
+# requested relationship data. Never substitute a previously cached catalog ID.
+PROOF_RELATIONS={'product':'ciProducts','repository':'scmRepositories','xcodeVersion':'ciXcodeVersions','macOsVersion':'ciMacOsVersions'}
+PROOF_WORKFLOW_PATH=f'/v1/ciWorkflows/{WORKFLOW}?include=repository,product,xcodeVersion,macOsVersion'
+PROOF_WORKFLOW_EXPLICIT_PATH=f'/v1/ciWorkflows/{WORKFLOW}?'+urlencode({
+    'include':'repository,product,xcodeVersion,macOsVersion',
+    'fields[ciWorkflows]':'name,lastModifiedDate,product,repository,xcodeVersion,macOsVersion',
+})
+
+def proof_linkage(response,key):
+    w=response['data'];rels=w['relationships'];raw=rels.get(key,{})
+    require(isinstance(raw,dict),'invalid proof relationship '+key)
+    if 'data' not in raw:return None
+    data=raw['data']
+    require(isinstance(data,dict) and data.get('type')==PROOF_RELATIONS[key] and
+            isinstance(data.get('id'),str) and UUID.fullmatch(data['id']),'invalid proof relationship '+key)
+    return data['id']
+
+def proof_included(response,key,expected=None):
+    matches=[v for v in response.get('included',[]) if v.get('type')==PROOF_RELATIONS[key]]
+    require(len(matches)==1,'missing or ambiguous proof included '+key)
+    v=matches[0]
+    require(isinstance(v.get('id'),str) and UUID.fullmatch(v['id']) and (expected is None or v['id']==expected),
+            'wrong proof included '+key)
+    return v
+
+def proof_relationship_response(client):
+    original=client.req('GET',PROOF_WORKFLOW_PATH)
+    w=original['data'];attrs=w['attributes']
+    require(w['id']==WORKFLOW and w.get('type')=='ciWorkflows' and attrs.get('name')=='Marketing Matrix iPad (Private)',
+            'wrong Apple proof workflow')
+    known={key:proof_linkage(original,key) for key in PROOF_RELATIONS}
+    for key,value in known.items():
+        print('Proof relationship '+key+': '+('linked' if value is not None else 'omitted'),flush=True)
+    if None in known.values():
+        explicit=client.req('GET',PROOF_WORKFLOW_EXPLICIT_PATH)
+        ew=explicit['data'];ea=ew['attributes']
+        require(ew['id']==WORKFLOW and ew.get('type')=='ciWorkflows' and ea.get('name')==attrs.get('name') and
+                isinstance(attrs.get('lastModifiedDate'),str) and ea.get('lastModifiedDate')==attrs['lastModifiedDate'],
+                'workflow changed during explicit relationship read')
+        # The explicitly included data is tied to this single workflow by
+        # Apple's documented include fields; a duplicate or mismatch is rejected.
+        result=copy.deepcopy(original)
+        for key in PROOF_RELATIONS:
+            current=known[key];explicit_link=proof_linkage(explicit,key)
+            er=proof_included(explicit,key,explicit_link)
+            require(current is None or current==er['id'],'proof relationship conflict '+key)
+            original_matches=[v for v in original.get('included',[]) if v.get('type')==PROOF_RELATIONS[key]]
+            require(not original_matches or (len(original_matches)==1 and original_matches[0]['id']==er['id']),
+                    'proof relationship conflict '+key)
+            result['data']['relationships'][key]=link(PROOF_RELATIONS[key],er['id'])
+            if original_matches:
+                # Compare the settings that are later verified; provider access
+                # timestamps on repository resources may legitimately change.
+                fields={'product':('name','productType'),'repository':('ownerName','repositoryName'),
+                        'xcodeVersion':('name','version','testDestinations'),'macOsVersion':('name','version')}[key]
+                before=original_matches[0]['attributes'];after=er['attributes']
+                require(all(before.get(k)==after.get(k) for k in fields),'proof relationship conflict '+key)
+            else:result.setdefault('included',[]).append(er)
+    else:result=original
+    refs={key:proof_linkage(result,key) for key in PROOF_RELATIONS}
+    require(refs['product']==PRODUCT and refs['xcodeVersion']==PINNED_XCODE[0],'proof product or Xcode changed')
+    repo=proof_included(result,'repository',refs['repository'])['attributes']
+    require(repo.get('ownerName')=='Tygann' and repo.get('repositoryName')=='iWatch','wrong source repository')
+    xc=proof_included(result,'xcodeVersion',refs['xcodeVersion'])['attributes']
+    require((xc.get('name'),xc.get('version'))==PINNED_XCODE[1:],'selected Xcode name or build has changed')
+    mac=proof_included(result,'macOsVersion',refs['macOsVersion'])['attributes']
+    require((mac.get('name'),mac.get('version'))==('macOS Golden Gate 27.3','26C62'),'selected macOS name or build has changed')
+    return result
+
+class ProofWorkflowClient:
+    def __init__(self,client):self.client=client
+    def req(self,method,path,body=None):
+        if method=='GET' and path==PROOF_WORKFLOW_PATH:return proof_relationship_response(self.client)
+        return self.client.req(method,path) if body is None else self.client.req(method,path,body)
+    def list(self,path):return self.client.list(path)
 
 def proof_path(rid,kind):
     require(PROOF_UUID.fullmatch(rid or '') and kind in {'claim','started','result'},'invalid proof scope')
@@ -46,12 +125,12 @@ def prepare_run(t,client,config,rid,runid,execute):
         raw=t.read(started,65536,optional=True);require(raw is not None,'ambiguous Apple start; inspect existing run; do not repost')
         saved=json.loads(raw);require(saved['claim']==marker and saved['run']['row']==row and UUID.fullmatch(saved['run']['runId']) and UUID.fullmatch(saved['run']['sourceRefId']), 'proof journal mismatch')
         return saved['run']
-    verify_remote_head('iwatch',row);ref=workflow_snapshot(client,'iwatch',row)
+    verify_remote_head('iwatch',row);ref=workflow_snapshot(ProofWorkflowClient(client),'iwatch',row)
     require(UUID.fullmatch(ref),'invalid source ref')
     if not execute:return None
     # Claim before POST. A crash/timeout before the returned run ID is journaled is ambiguous, never retried.
     require(t.create(claim,canonical(marker)),'another proof owner')
-    verify_remote_head('iwatch',row);require(workflow_snapshot(client,'iwatch',row)==ref,'workflow or branch changed')
+    verify_remote_head('iwatch',row);require(workflow_snapshot(ProofWorkflowClient(client),'iwatch',row)==ref,'workflow or branch changed')
     data=client.req('POST','/v1/ciBuildRuns',obj('ciBuildRuns',attrs={},rel={
         'workflow':link('ciWorkflows',row['workflowId']),'sourceBranchOrTag':link('scmGitReferences',ref)}))['data']
     require(UUID.fullmatch(data['id']),'Apple start did not return an ID')
@@ -130,7 +209,9 @@ _DISCOVERY_VALIDATION_REASONS=frozenset({
     'Apple run does not match pinned request','Apple native run did not succeed',
     'unexpected App Store build association','not required Apple test action',
     'Apple native test action did not pass','invalid Apple build number','Apple action identity changed',
-    'Private artifact download failed',
+    'Private artifact download failed','workflow changed during explicit relationship read',
+    'proof product or Xcode changed','selected macOS name or build has changed',
+    *(prefix+key for prefix in ('invalid proof relationship ','missing or ambiguous proof included ','wrong proof included ','proof relationship conflict ') for key in PROOF_RELATIONS),
 })
 
 def safe_discovery_reason(exc):
@@ -165,7 +246,8 @@ def run_discovery(client,data):
 
 def discover_workflow_fingerprint(client):
     print('Read-only stage: authenticate current workflow snapshot',flush=True)
-    w=client.req('GET',f'/v1/ciWorkflows/{WORKFLOW}?include=repository,product,xcodeVersion,macOsVersion')['data']
+    proof_client=ProofWorkflowClient(client)
+    w=proof_client.req('GET',PROOF_WORKFLOW_PATH)['data']
     print('Read-only stage: verify current workflow identity',flush=True)
     attrs=w['attributes'];require(w['id']==WORKFLOW and relation(w,'product')==PRODUCT and attrs.get('name')=='Marketing Matrix iPad (Private)','wrong Apple proof workflow')
     print('Read-only stage: fingerprint workflow settings without exposing them',flush=True)
@@ -174,7 +256,7 @@ def discover_workflow_fingerprint(client):
     # destination, no release and selected Xcode/runtime. Re-read, don't trust first GET.
     row={'role':'ipad','appearance':'dark','workflowId':WORKFLOW,'productId':PRODUCT,'branch':BRANCH,'scheme':SCHEME,'sha':'771e30ee202f62bd8397f298ec078120bcb7abe1','workflowFingerprint':fp}
     print('Read-only stage: verify exact current test-only workflow fingerprint',flush=True)
-    workflow_snapshot(client,'iwatch',row)
+    workflow_snapshot(proof_client,'iwatch',row)
     print('Read-only current workflow fingerprint verified: '+fp,flush=True)
     return fp
 

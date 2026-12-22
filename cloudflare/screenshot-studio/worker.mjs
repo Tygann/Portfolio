@@ -20,7 +20,7 @@ async function manifest(bucket,app,id) {
 async function readJSON(bucket,key) {const o=await bucket.get(key);return o&&o.size<=1024*1024?JSON.parse(await o.text()):null;}
 async function listKeys(bucket,prefix) {let keys=[], cursor;do {const o=await bucket.list({prefix,cursor,limit:1000});keys.push(...o.objects.map(x=>x.key));cursor=o.truncated?o.cursor:undefined;}while(cursor&&keys.length<10000);return keys;}
 const smokeReady=env=>dispatchConfigured(env)&&actionEnabled(env,'smoke')&&!['website','appstore','capture'].some(a=>actionEnabled(env,a));
-const smokeControl='<section class="diagnostic"><div><h2>Workflow Verification</h2><p>Verify dispatch and private state only. No capture or delivery.</p></div><div class="tools"><button type="button" id="verifyWorkflow">Verify Workflow</button><button type="button" id="refreshSmoke" hidden>Refresh Verification</button></div><div id="smokeResults" role="status" aria-live="polite"></div></section>';
+const smokeControl='<section class="diagnostic"><div><h2>Workflow Verification</h2><p>Check the workflow connection without creating images or publishing anything.</p></div><div class="tools"><button type="button" id="verifyWorkflow">Verify Workflow</button><button type="button" id="refreshSmoke" hidden>Refresh Verification</button></div><div id="smokeResults" role="status" aria-live="polite"></div></section>';
 const statusKey=(app,batch)=>'studio/state/'+app+'/'+batch+'/approval.json';
 async function workflowResult(bucket,record){
   const base='studio/results/'+record.requestId+'/', fields=['requestId','app','action'];

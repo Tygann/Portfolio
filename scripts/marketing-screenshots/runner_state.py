@@ -36,6 +36,10 @@ def claim(create,record,run_id,apple_plan=None):
   value.update({'batchId':record['batchId'],'manifestSha256':record['manifestSha256'],'applePlan':apple_plan})
  return create(result_path(record['requestId'],'claim'),canonical(value))
 
-def finish(create,record,run_id,status):
+def finish(create,record,run_id,status,recovery_run_id=None):
  if status not in ('complete','failed','blocked'):raise ValueError('Invalid terminal status')
- return create(result_path(record['requestId'],'terminal'),canonical(_record(record,run_id,status)))
+ value=_record(record,run_id,status)
+ if recovery_run_id is not None:
+  if record['action']!='capture' or recovery_run_id==run_id or not re.fullmatch(r'[0-9]{1,30}',recovery_run_id):raise ValueError('Invalid recovery run identity')
+  value['recoveryRunId']=recovery_run_id
+ return create(result_path(record['requestId'],'terminal'),canonical(value))

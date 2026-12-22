@@ -63,6 +63,15 @@ class CaptureTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"unexpected App Store"):match_run(c,runs[0])
         c.archive=False;c.failed=True
         with self.assertRaisesRegex(ValueError,"did not succeed"):match_run(c,runs[0])
+    def test_ready_import_never_reselects_changed_artifact(self):
+        from unittest.mock import patch
+        c=Fake();runs=start(c,c.config,"iwatch",lambda _:None,lambda *_:None)
+        ready=wait_all(c,runs,sleep=lambda _:None)
+        ready[0]["artifactBytes"]+=1
+        with tempfile.TemporaryDirectory() as td, patch("xcode_capture.PrivateStudio"),patch("xcode_capture.os.uname",return_value=type("OS",(),{"sysname":"Darwin"})()),patch("xcode_capture.source_checkout") as checkout:
+            with self.assertRaisesRegex(ValueError,"ready artifact identity changed"):
+                import_all(c,c.config,"iwatch",ready,Path(td))
+            checkout.assert_not_called()
     def test_runtime_default_requires_exact_verified_xcode_and_runtime_catalog(self):
         for change in ("version", "name", "id", "runtime", "default-name"):
             c=Fake()

@@ -11,6 +11,11 @@ on:
         type: boolean
         required: false
         default: false
+      recover_from_run:
+        description: Resume verified capture artifacts from the exact original run; never start new Apple builds
+        required: false
+        type: string
+        default: ""
       smoke:
         description: Verify hosted dispatch and private state only; never deliver or capture
         required: false
@@ -29,7 +34,7 @@ concurrency:
   queue: max
 jobs:
   smoke:
-    if: inputs.smoke && github.repository == 'Tygann/Portfolio' && github.ref == 'refs/heads/main'
+    if: inputs.smoke && !inputs.recover_from_run && github.repository == 'Tygann/Portfolio' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: marketing-fixtures
@@ -51,7 +56,7 @@ jobs:
         run: python scripts/marketing-screenshots/dispatch_smoke.py
   artifact-smoke:
     needs: smoke
-    if: inputs.smoke && inputs.artifact_smoke && !inputs.execute
+    if: inputs.smoke && inputs.artifact_smoke && !inputs.execute && !inputs.recover_from_run
     runs-on: macos-latest
     timeout-minutes: 12
     environment: marketing-fixtures
@@ -91,15 +96,20 @@ jobs:
         id: request
         env:
           REQUEST_ID: ${{ inputs.request_id }}
+          RECOVER_FROM_RUN: ${{ inputs.recover_from_run }}
+          EXECUTE: ${{ inputs.execute }}
           MARKETING_R2_WRITER_ACCESS_KEY_ID: ${{ secrets.MARKETING_R2_WRITER_ACCESS_KEY_ID }}
           MARKETING_R2_WRITER_SECRET_ACCESS_KEY: ${{ secrets.MARKETING_R2_WRITER_SECRET_ACCESS_KEY }}
         run: |
           action=$(python scripts/marketing-screenshots/hosted_job.py "$REQUEST_ID" --repo "$GITHUB_WORKSPACE" --inspect)
           case "$action" in website|appstore|capture) ;; *) exit 65 ;; esac
+          if [ -n "$RECOVER_FROM_RUN" ]; then
+            [[ "$RECOVER_FROM_RUN" =~ ^[0-9]{1,30}$ && "$EXECUTE" = true && "$action" = capture ]] || exit 65
+          fi
           echo "action=$action" >> "$GITHUB_OUTPUT"
   website:
     needs: intake
-    if: needs.intake.outputs.action == 'website'
+    if: needs.intake.outputs.action == 'website' && !inputs.recover_from_run
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: marketing-fixtures
@@ -132,7 +142,7 @@ jobs:
           python scripts/marketing-screenshots/hosted_job.py "$REQUEST_ID" --repo "$GITHUB_WORKSPACE" "${args[@]}"
   appstore:
     needs: intake
-    if: needs.intake.outputs.action == 'appstore'
+    if: needs.intake.outputs.action == 'appstore' && !inputs.recover_from_run
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: marketing-fixtures
@@ -180,6 +190,7 @@ jobs:
         env:
           REQUEST_ID: ${{ inputs.request_id }}
           EXECUTE: ${{ inputs.execute }}
+          RECOVER_FROM_RUN: ${{ inputs.recover_from_run }}
           CAPTURE_PHASE: dispatch
           ASC_CAPTURE_CONFIG: ${{ vars.ASC_CAPTURE_CONFIG }}
           MARKETING_R2_WRITER_ACCESS_KEY_ID: ${{ secrets.MARKETING_R2_WRITER_ACCESS_KEY_ID }}
@@ -190,11 +201,15 @@ jobs:
         run: python scripts/marketing-screenshots/capture_hosted.py
   capture-import:
     needs: capture
-    if: inputs.execute && vars.ASC_CAPTURE_ENABLED == 'true'
+    if: inputs.execute && success()
     runs-on: macos-latest
     timeout-minutes: 15
     environment: marketing-fixtures
     steps:
+      - name: Require verified capture configuration
+        env:
+          ENABLE: ${{ vars.ASC_CAPTURE_ENABLED }}
+        run: test "$ENABLE" = true
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -214,6 +229,7 @@ jobs:
         env:
           REQUEST_ID: ${{ inputs.request_id }}
           EXECUTE: ${{ inputs.execute }}
+          RECOVER_FROM_RUN: ${{ inputs.recover_from_run }}
           CAPTURE_PHASE: import
           ASC_CAPTURE_CONFIG: ${{ vars.ASC_CAPTURE_CONFIG }}
           DEVELOPER_DIR: ${{ vars.ASC_CAPTURE_DEVELOPER_DIR }}
@@ -225,11 +241,15 @@ jobs:
         run: python scripts/marketing-screenshots/capture_hosted.py
   capture-render:
     needs: capture-import
-    if: inputs.execute && vars.ASC_CAPTURE_ENABLED == 'true'
+    if: inputs.execute && success()
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: marketing-fixtures
     steps:
+      - name: Require verified capture configuration
+        env:
+          ENABLE: ${{ vars.ASC_CAPTURE_ENABLED }}
+        run: test "$ENABLE" = true
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -241,6 +261,7 @@ jobs:
         env:
           REQUEST_ID: ${{ inputs.request_id }}
           EXECUTE: ${{ inputs.execute }}
+          RECOVER_FROM_RUN: ${{ inputs.recover_from_run }}
           CAPTURE_PHASE: render
           ASC_CAPTURE_CONFIG: ${{ vars.ASC_CAPTURE_CONFIG }}
           MARKETING_R2_WRITER_ACCESS_KEY_ID: ${{ secrets.MARKETING_R2_WRITER_ACCESS_KEY_ID }}

@@ -101,7 +101,13 @@ def config_rows(config, app):
     require(len({r["sha"] for r in rows})==1,"all profiles must capture the same app commit")
     return rows
 
-def workflow_snapshot(client, app, row):
+def workflow_snapshot(client, app, row, *, proof_macos_identity=None):
+    # Ordinary capture retains the provider relationship requirement. The separately
+    # reviewed one-device proof may supply its independently verified UI/API attestation.
+    if proof_macos_identity is not None:
+        require(app=="iwatch" and row.get("role")=="ipad" and row.get("branch")=="arc/iwatch-native-matrix"
+                and row.get("appearance")=="dark" and row.get("scheme")=="iWatch-MarketingCapture",
+                "host attestation is scoped only to the one iWatch iPad proof")
     response=client.req("GET",f"/v1/ciWorkflows/{row['workflowId']}?include=repository,product,xcodeVersion,macOsVersion")
     w=response["data"]
     require(w["id"]==row["workflowId"] and relation(w,"product")==row["productId"],"workflow/product mismatch")
@@ -137,7 +143,7 @@ def workflow_snapshot(client, app, row):
     require(any((r.get("runtimeIdentifier"),r.get("runtimeName"))==(RUNTIME,RUNTIME_NAME)
                 for r in catalog.get("availableRuntimes",[])),"pinned runtime is unavailable for selected device")
     # Fingerprint the exact action and all non-sensitive workflow settings; no raw environment values logged.
-    snap_hash=hashv({"product":row["productId"],"repository":rid,"attributes":a,"xcodeVersion":relation(w,"xcodeVersion"),"macOsVersion":relation(w,"macOsVersion")})
+    snap_hash=hashv({"product":row["productId"],"repository":rid,"attributes":a,"xcodeVersion":relation(w,"xcodeVersion"),"macOsVersion":relation(w,"macOsVersion") if proof_macos_identity is None else proof_macos_identity(w)})
     require(snap_hash==row["workflowFingerprint"],"workflow changed since manual no-post-actions verification")
     refs=client.list(f"/v1/scmRepositories/{rid}/gitReferences")
     ref=singleton([x for x in refs if x["attributes"]["canonicalName"]=="refs/heads/"+row["branch"] and

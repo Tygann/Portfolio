@@ -47,6 +47,11 @@ def identity(record,run):
     if "fixtureSha256" in r:
         require(HEX.fullmatch(r["fixtureSha256"]),"invalid pinned fixture")
         fields["fixtureSha256"]=r["fixtureSha256"]
+    if "macOSBuild" in record:
+        require(record["macOSBuild"]=="26C62" and record["app"]=="iwatch" and r["role"]=="ipad" and r["appearance"]=="dark"
+                and record.get("proofWorkflowId")==r["workflowId"] and record.get("proofProductId")==r["productId"],
+                "host build receipt field allowed only for one iWatch iPad proof")
+        fields["macOSBuild"]=record["macOSBuild"]
     return fields
 
 def native_path(rid,runid):

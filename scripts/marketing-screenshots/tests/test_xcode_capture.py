@@ -41,6 +41,13 @@ class Fake:
         raise AssertionError(path)
 
 class CaptureTests(unittest.TestCase):
+    def test_regular_capture_cannot_use_proof_host_attestation(self):
+        c=Fake();row=c.config['apps']['iwatch'][0]
+        with self.assertRaisesRegex(ValueError,'scoped only'):workflow_snapshot(c,'iwatch',row,proof_macos_identity=lambda _:None)
+        self.assertFalse(c.calls)
+        c.workflow[row['workflowId']]['relationships']['macOsVersion']={'data':None}
+        with self.assertRaises((KeyError,TypeError)):workflow_snapshot(c,'iwatch',row)
+        self.assertTrue(all(m=='GET' for m,_ in c.calls))
     def test_plan_read_only_and_full_matrix(self):
         c=Fake();self.assertEqual(len(plan(c,c.config,"iwatch",lambda a,r:None)),4)
         self.assertTrue(all(m=="GET" for m,_ in c.calls))

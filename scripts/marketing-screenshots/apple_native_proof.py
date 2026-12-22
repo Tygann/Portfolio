@@ -1,6 +1,7 @@
 """One manually approved iWatch iPad-only Apple-native transfer proof. No delivery."""
 import copy,hashlib,io,json,os,re,tempfile,zipfile
 from pathlib import Path
+from datetime import datetime,timezone
 from urllib.error import URLError
 from urllib.parse import urlencode
 from PIL import Image
@@ -18,6 +19,9 @@ WORKFLOW='3faac9ff-07fb-42c7-a96e-f71f10c27034'
 PRODUCT='591B1BB7-A9BA-4254-B950-065D4D7BB10C'
 BRANCH='arc/iwatch-native-matrix'
 SCHEME='iWatch-MarketingCapture'
+PROOF_SOURCE='66815b50690f9baa7b6481ef2d26e4f4fde9a1d1'
+PROOF_MACOS_NAME='macOS Golden Gate 27.3'
+PROOF_MACOS_BUILD='26C62'
 PROOF_UUID=re.compile(r'[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}')
 
 # Apple sometimes omits relationship linkage in its default workflow response.
@@ -61,7 +65,34 @@ def proof_included(response,key,expected=None):
             'wrong proof included '+key)
     return v
 
-def proof_relationship_response(client):
+def validate_ui_macos_observation(v):
+    # Observation is provided only via protected configuration. Never embed the
+    # observed timestamp or account-specific information in source or logs.
+    require(isinstance(v,dict) and set(v)=={'workflowId','productId','uiModifiedMinuteUTC','name','build'},
+            'invalid proof macOS observation')
+    require(v['workflowId']==WORKFLOW and v['productId']==PRODUCT and v['name']==PROOF_MACOS_NAME and v['build']==PROOF_MACOS_BUILD
+            and isinstance(v['uiModifiedMinuteUTC'],str) and re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}Z',v['uiModifiedMinuteUTC']),
+            'invalid proof macOS observation')
+    try:datetime.strptime(v['uiModifiedMinuteUTC'],'%Y-%m-%dT%H:%MZ')
+    except ValueError:raise ValueError('invalid proof macOS observation') from None
+    return v
+
+def make_ui_macos_attestation(w,value,observation):
+    v=validate_ui_macos_observation(observation)
+    require(w['id']==v['workflowId'] and relation(w,'product')==v['productId'] and w['attributes'].get('name')=='Marketing Matrix iPad (Private)',
+            'wrong Apple proof workflow')
+    date=w['attributes']['lastModifiedDate']
+    require(isinstance(date,str),'invalid proof macOS timestamp')
+    try:stamp=datetime.fromisoformat(date.replace('Z','+00:00'))
+    except ValueError:raise ValueError('invalid proof macOS timestamp') from None
+    require(stamp.tzinfo is not None and stamp.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%MZ')==v['uiModifiedMinuteUTC'],
+            'API modification minute differs from authenticated UI')
+    require(value is None or proof_resource_id('macOsVersion',value),'invalid proof macOS observation')
+    # This exact timestamp and linkage never enter stdout. The full authenticated
+    # workflow fingerprint includes them and is sealed in the proof config.
+    return {**v,'apiLastModifiedDate':date,'apiLinkage':value}
+
+def proof_relationship_response(client,ui_observation=None):
     original=client.req('GET',PROOF_WORKFLOW_PATH)
     w=original['data'];attrs=w['attributes']
     require(w['id']==WORKFLOW and w.get('type')=='ciWorkflows' and attrs.get('name')=='Marketing Matrix iPad (Private)',
@@ -81,9 +112,16 @@ def proof_relationship_response(client):
         result=copy.deepcopy(original)
         for key in PROOF_RELATIONS:
             current=known[key];explicit_link=proof_linkage(explicit,key)
+            original_matches=[v for v in original.get('included',[]) if v.get('type')==PROOF_RELATIONS[key]]
+            explicit_matches=[v for v in explicit.get('included',[]) if v.get('type')==PROOF_RELATIONS[key]]
+            if key=='macOsVersion' and ui_observation is not None and current is None and explicit_link is None and not original_matches and not explicit_matches:
+                # Exact workflow and timestamp already verified across both API reads.
+                # Keep the provider's null/omitted relationship, never invent one.
+                make_ui_macos_attestation(result['data'],None,ui_observation)
+                print('Proof macOS API absence cross-checked against authenticated UI selection',flush=True)
+                continue
             er=proof_included(explicit,key,explicit_link)
             require(current is None or current==er['id'],'proof relationship conflict '+key)
-            original_matches=[v for v in original.get('included',[]) if v.get('type')==PROOF_RELATIONS[key]]
             require(not original_matches or (len(original_matches)==1 and original_matches[0]['id']==er['id']),
                     'proof relationship conflict '+key)
             result['data']['relationships'][key]=link(PROOF_RELATIONS[key],er['id'])
@@ -102,28 +140,50 @@ def proof_relationship_response(client):
     require(repo.get('ownerName')=='Tygann' and repo.get('repositoryName')=='iWatch','wrong source repository')
     xc=proof_included(result,'xcodeVersion',refs['xcodeVersion'])['attributes']
     require((xc.get('name'),xc.get('version'))==PINNED_XCODE[1:],'selected Xcode name or build has changed')
-    mac=proof_included(result,'macOsVersion',refs['macOsVersion'])['attributes']
-    require((mac.get('name'),mac.get('version'))==('macOS Golden Gate 27.3','26C62'),'selected macOS name or build has changed')
+    if refs['macOsVersion'] is None:
+        require(ui_observation is not None,'missing or ambiguous proof included macOsVersion')
+        make_ui_macos_attestation(result['data'],None,ui_observation)
+    else:
+        mac=proof_included(result,'macOsVersion',refs['macOsVersion'])['attributes']
+        require((mac.get('name'),mac.get('version'))==(PROOF_MACOS_NAME,PROOF_MACOS_BUILD),'selected macOS name or build has changed')
     return result
 
 class ProofWorkflowClient:
-    def __init__(self,client):self.client=client
+    def __init__(self,client,ui_observation=None,expected_null=None):
+        self.client=client
+        self.ui_observation=validate_ui_macos_observation(ui_observation) if ui_observation is not None else None
+        self.attestation=None
+        self.expected_null=expected_null
     def req(self,method,path,body=None):
-        if method=='GET' and path==PROOF_WORKFLOW_PATH:return proof_relationship_response(self.client)
+        if method=='GET' and path==PROOF_WORKFLOW_PATH:
+            result=proof_relationship_response(self.client,self.ui_observation)
+            if self.ui_observation is not None:
+                fresh=make_ui_macos_attestation(result['data'],proof_linkage(result,'macOsVersion'),self.ui_observation)
+                require(self.attestation is None or fresh==self.attestation,'proof macOS attestation changed')
+                require(self.expected_null is None or (fresh['apiLinkage'] is None)==self.expected_null,'proof macOS attestation changed')
+                self.attestation=fresh
+            return result
         return self.client.req(method,path) if body is None else self.client.req(method,path,body)
     def list(self,path):return self.client.list(path)
+    def fingerprint_macos(self,w):
+        require(self.attestation is not None,'invalid proof macOS observation')
+        value=proof_linkage({'data':w},'macOsVersion')
+        require(make_ui_macos_attestation(w,value,self.ui_observation)==self.attestation,'proof macOS attestation changed')
+        return value
 
 def proof_path(rid,kind):
     require(PROOF_UUID.fullmatch(rid or '') and kind in {'claim','started','result'},'invalid proof scope')
     return f'/{BUCKET}/studio/native-proof/{rid}/{kind}.json'
 
 def validate_config(config):
-    require(isinstance(config,dict) and set(config)=={'schemaVersion','row','artifactHosts','postTestApps','postTestLogPolicy'} and config['schemaVersion']==1,'invalid standalone proof configuration')
+    require(isinstance(config,dict) and set(config)=={'schemaVersion','row','artifactHosts','postTestApps','postTestLogPolicy','macOSObservation','macOSLinkageNull'} and config['schemaVersion']==1,'invalid standalone proof configuration')
     row=config['row']
     expected={'role':'ipad','appearance':'dark','workflowId':WORKFLOW,'productId':PRODUCT,'branch':BRANCH,'scheme':SCHEME}
     require(isinstance(row,dict) and set(row)==set(expected)|{'sha','workflowFingerprint'} and all(row.get(k)==v for k,v in expected.items())
-            and SHA.fullmatch(row['sha']) and re.fullmatch(r'[a-f0-9]{64}',row['workflowFingerprint']),'only the exact configured iWatch iPad test-only workflow is permitted')
+            and row['sha']==PROOF_SOURCE and re.fullmatch(r'[a-f0-9]{64}',row['workflowFingerprint']),'only the exact configured iWatch iPad test-only workflow is permitted')
     require(config['artifactHosts']==['cvws.icloud-content.com'] and config['postTestApps']==['iwatch'] and validate_post_policy(config,'iwatch'),'exact Apple log policy required')
+    validate_ui_macos_observation(config['macOSObservation'])
+    require(config['macOSLinkageNull'] is True,'invalid proof macOS observation')
     policy=config['postTestLogPolicy'];template=policy['fileNameTemplate']
     require(policy['format']=='zip' and template.endswith('.zip') and policy['members']==[template[:-4]+'/ci_post_xcodebuild.log'],'proof must bind to exact generated post-script log member')
     return row
@@ -140,12 +200,13 @@ def prepare_run(t,client,config,rid,runid,execute):
         raw=t.read(started,65536,optional=True);require(raw is not None,'ambiguous Apple start; inspect existing run; do not repost')
         saved=json.loads(raw);require(saved['claim']==marker and saved['run']['row']==row and UUID.fullmatch(saved['run']['runId']) and UUID.fullmatch(saved['run']['sourceRefId']), 'proof journal mismatch')
         return saved['run']
-    verify_remote_head('iwatch',row);ref=workflow_snapshot(ProofWorkflowClient(client),'iwatch',row)
+    pc=ProofWorkflowClient(client,config['macOSObservation'],expected_null=config['macOSLinkageNull'])
+    verify_remote_head('iwatch',row);ref=workflow_snapshot(pc,'iwatch',row,proof_macos_identity=pc.fingerprint_macos)
     require(UUID.fullmatch(ref),'invalid source ref')
     if not execute:return None
     # Claim before POST. A crash/timeout before the returned run ID is journaled is ambiguous, never retried.
     require(t.create(claim,canonical(marker)),'another proof owner')
-    verify_remote_head('iwatch',row);require(workflow_snapshot(ProofWorkflowClient(client),'iwatch',row)==ref,'workflow or branch changed')
+    verify_remote_head('iwatch',row);require(workflow_snapshot(pc,'iwatch',row,proof_macos_identity=pc.fingerprint_macos)==ref,'workflow or branch changed')
     data=client.req('POST','/v1/ciBuildRuns',obj('ciBuildRuns',attrs={},rel={
         'workflow':link('ciWorkflows',row['workflowId']),'sourceBranchOrTag':link('scmGitReferences',ref)}))['data']
     require(UUID.fullmatch(data['id']),'Apple start did not return an ID')
@@ -158,7 +219,7 @@ def prepare_run(t,client,config,rid,runid,execute):
 def run_proof(t,client,config,rid,runid,execute):
     run=prepare_run(t,client,config,rid,runid,execute)
     if run is None:return None
-    record={'requestId':rid,'app':'iwatch'}
+    record={'requestId':rid,'app':'iwatch','macOSBuild':PROOF_MACOS_BUILD,'proofWorkflowId':run['row']['workflowId'],'proofProductId':run['row']['productId']}
     ready=wait_post(client,t,record,[run]);require(len(ready)==1,'expected exactly one completed native iPad action')
     run=ready[0];expected=identity(record,run)
     lease=json.loads(t.read(lease_path(run['runId']),16384))
@@ -202,7 +263,8 @@ def describe_prior_log(name,data):
     return {'fileNameTemplate':template,'format':'text','members':[]}
 
 def validate_discovery_config(data):
-    require(isinstance(data,dict) and set(data)=={"runId","sourceRefId","actionId","artifactId"} and all(isinstance(v,str) and UUID.fullmatch(v) for v in data.values()),"invalid private prior log identity")
+    require(isinstance(data,dict) and set(data)=={"runId","sourceRefId","actionId","artifactId","uiMacOSObservation"} and all(isinstance(data[k],str) and UUID.fullmatch(data[k]) for k in ('runId','sourceRefId','actionId','artifactId')),"invalid private prior log identity")
+    validate_ui_macos_observation(data['uiMacOSObservation'])
     return data
 
 # Public Actions logs contain only fixed labels, never exception payloads, URLs,
@@ -225,6 +287,8 @@ _DISCOVERY_VALIDATION_REASONS=frozenset({
     'unexpected App Store build association','not required Apple test action',
     'Apple native test action did not pass','invalid Apple build number','Apple action identity changed',
     'Private artifact download failed','workflow changed during explicit relationship read',
+    'invalid proof macOS observation','invalid proof macOS timestamp','API modification minute differs from authenticated UI','proof macOS attestation changed',
+    'remote branch does not match pinned verified commit',
     'proof product or Xcode changed','selected macOS name or build has changed',
     *(prefix+key for prefix in ('invalid proof relationship ','missing or ambiguous proof included ','wrong proof included ','proof relationship conflict ') for key in PROOF_RELATIONS),
 })
@@ -252,28 +316,33 @@ def run_discovery(client,data):
     # control or permit execution, and partial policy is never emitted.
     result={}
     for key,label,operation in (
-        ('workflowFingerprint','workflow snapshot',lambda:discover_workflow_fingerprint(client)),
+        ('workflowFingerprint','workflow snapshot',lambda:discover_workflow_fingerprint(client,ids['uiMacOSObservation'])),
         ('logPolicy','prior action and log',lambda:discover_prior_log(client,ids))):
-        try:result[key]=operation()
+        try:
+            value=operation()
+            if key=='workflowFingerprint':result.update(value)
+            else:result[key]=value
         except Exception as exc:print('Read-only failure ('+label+'): '+safe_discovery_reason(exc),flush=True)
-    require(set(result)=={'workflowFingerprint','logPolicy'},'read-only discovery incomplete')
+    require(set(result)=={'workflowFingerprint','macOSLinkageNull','logPolicy'},'read-only discovery incomplete')
     return result
 
-def discover_workflow_fingerprint(client):
+def discover_workflow_fingerprint(client,observation):
     print('Read-only stage: authenticate current workflow snapshot',flush=True)
-    proof_client=ProofWorkflowClient(client)
+    proof_client=ProofWorkflowClient(client,observation)
     w=proof_client.req('GET',PROOF_WORKFLOW_PATH)['data']
     print('Read-only stage: verify current workflow identity',flush=True)
     attrs=w['attributes'];require(w['id']==WORKFLOW and relation(w,'product')==PRODUCT and attrs.get('name')=='Marketing Matrix iPad (Private)','wrong Apple proof workflow')
     print('Read-only stage: fingerprint workflow settings without exposing them',flush=True)
-    fp=hashv({'product':PRODUCT,'repository':relation(w,'repository'),'attributes':attrs,'xcodeVersion':relation(w,'xcodeVersion'),'macOsVersion':relation(w,'macOsVersion')})
+    fp=hashv({'product':PRODUCT,'repository':relation(w,'repository'),'attributes':attrs,'xcodeVersion':relation(w,'xcodeVersion'),'macOsVersion':proof_client.fingerprint_macos(w)})
     # Reuse the regular strict verifier for exact manual branch, test-only action,
     # destination, no release and selected Xcode/runtime. Re-read, don't trust first GET.
-    row={'role':'ipad','appearance':'dark','workflowId':WORKFLOW,'productId':PRODUCT,'branch':BRANCH,'scheme':SCHEME,'sha':'771e30ee202f62bd8397f298ec078120bcb7abe1','workflowFingerprint':fp}
+    row={'role':'ipad','appearance':'dark','workflowId':WORKFLOW,'productId':PRODUCT,'branch':BRANCH,'scheme':SCHEME,'sha':PROOF_SOURCE,'workflowFingerprint':fp}
+    print('Read-only stage: verify exact approved capture branch source',flush=True)
+    verify_remote_head('iwatch',row)
     print('Read-only stage: verify exact current test-only workflow fingerprint',flush=True)
-    workflow_snapshot(proof_client,'iwatch',row)
+    workflow_snapshot(proof_client,'iwatch',row,proof_macos_identity=proof_client.fingerprint_macos)
     print('Read-only current workflow fingerprint verified: '+fp,flush=True)
-    return fp
+    return {'workflowFingerprint':fp,'macOSLinkageNull':proof_client.attestation['apiLinkage'] is None}
 
 def discover_prior_log(client,discovery):
     print('Read-only stage: validate protected prior identity shape',flush=True)

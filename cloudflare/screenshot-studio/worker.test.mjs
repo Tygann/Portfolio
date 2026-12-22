@@ -48,3 +48,13 @@ test('Studio header uses the canonical avatar and keeps troubleshooting behind a
  Object.assign(f.env,{STUDIO_SMOKE_ENABLED:'true',DISPATCH_APP_ID:'123',DISPATCH_INSTALLATION_ID:'456',DISPATCH_PRIVATE_KEY_PKCS8:'x'.repeat(1001)});
  const enabled=await (await f.fetch('/')).text();assert.match(enabled,/<details class="troubleshooting">[\s\S]*id="verifyWorkflow"/);
 });
+
+test('capture picker readiness is authenticated and mirrors existing dispatch gates, without accepting a capture request',async()=>{
+ const f=await setup();
+ assert.match(await (await f.fetch('/')).text(),/data-capture-ready="false"/);
+ Object.assign(f.env,{STUDIO_DISPATCH_ENABLED:'true',STUDIO_CAPTURE_EXECUTE_ENABLED:'true',DISPATCH_APP_ID:'123',DISPATCH_INSTALLATION_ID:'456',DISPATCH_PRIVATE_KEY_PKCS8:'x'.repeat(1001)});
+ assert.match(await (await f.fetch('/iwatch')).text(),/data-capture-ready="true"/);
+ assert.doesNotMatch(await (await f.fetch('/',{},false)).text(),/data-capture-ready/);
+ f.env.STUDIO_CAPTURE_EXECUTE_ENABLED='false';assert.match(await (await f.fetch('/')).text(),/data-capture-ready="false"/);
+ assert.equal([...f.env.STUDIO_BUCKET.map.keys()].filter(k=>k.startsWith('studio/requests/')).length,0);
+});

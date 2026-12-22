@@ -92,7 +92,7 @@ export default {async fetch(request,env,ctx){
     const record={requestId:crypto.randomUUID(),action:'smoke'};return reply(await dispatchRequest(env,record),202);
   }
   if(request.method!=='GET')return fail('Method not allowed',405);
-  if(path==='/'||APPS.some(a=>path==='/'+a))return reply(page.replace('<!-- studio-diagnostic -->',smokeReady(env)?smokeControl:''),200,'text/html; charset=utf-8');
+  if(path==='/'||APPS.some(a=>path==='/'+a))return reply(page.replace('<!-- studio-diagnostic -->',smokeReady(env)?smokeControl:'').replace('data-capture-ready="false"','data-capture-ready="'+(env.STUDIO_DISPATCH_ENABLED==='true'&&dispatchConfigured(env)&&actionEnabled(env,'capture'))+'"'),200,'text/html; charset=utf-8');
   if(path==='/client.js')return reply(client,200,'text/javascript; charset=utf-8');
   if(path==='/style.css')return reply(styles,200,'text/css; charset=utf-8');
   const icon=path.match(/^\/icons\/(iwatch|homestead|renfo|me)\.png$/);

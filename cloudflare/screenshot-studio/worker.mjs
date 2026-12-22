@@ -1,4 +1,5 @@
 import { page, client, styles } from './ui.mjs';
+import { studioIcon } from './icons.mjs';
 import { authRoute,authenticated,signInResponse } from './auth.mjs';
 import { importRoute } from './import.mjs';
 import { dispatchConfigured,dispatchRequest } from './dispatch.mjs';
@@ -68,6 +69,8 @@ export default {async fetch(request,env,ctx){
   if(path==='/'||APPS.some(a=>path==='/'+a))return reply(page,200,'text/html; charset=utf-8');
   if(path==='/client.js')return reply(client,200,'text/javascript; charset=utf-8');
   if(path==='/style.css')return reply(styles,200,'text/css; charset=utf-8');
+  const icon=path.match(/^\/icons\/(iwatch|homestead|renfo)\.png$/);
+  if(icon)return reply(studioIcon(icon[1]),200,'image/png');
   let m=path.match(/^\/api\/batches\/(iwatch|homestead|renfo)$/);
   if(m){const app=m[1], keys=await listKeys(b,'studio/batches/'+app+'/');const ids=keys.map(k=>k.match(/^studio\/batches\/[^/]+\/([0-9a-f]{64})\/manifest\.json$/)?.[1]).filter(Boolean);const batches=[];for(const id of ids){const v=await manifest(b,app,id);if(v)batches.push({...v.manifest,manifestSha256:v.manifestSha256,approved:!!await readJSON(b,statusKey(app,id))});}batches.sort((a,c)=>c.createdAt.localeCompare(a.createdAt));return reply({app,batches});}
   m=path.match(/^\/api\/manifests\/([^/]+)\/([^/]+)$/);

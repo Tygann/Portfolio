@@ -109,9 +109,88 @@ jobs:
     needs: intake
     if: needs.intake.outputs.action == 'capture'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 75
+    environment: marketing-fixtures
     steps:
-      - name: Fail closed until fresh cloud orchestration is verified
+      - name: Require verified capture configuration
+        env:
+          ENABLE: ${{ vars.ASC_CAPTURE_ENABLED }}
         run: |
-          echo 'Hosted capture integration is not enabled yet; no build started.'
-          exit 65
+          test "$ENABLE" = true || { echo 'Hosted capture integration remains disabled until verified.'; exit 65; }
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r scripts/marketing-screenshots/requirements.txt 'PyJWT[crypto]==2.10.1'
+      - name: Preflight or dispatch and wait for Apple test-only matrix
+        env:
+          REQUEST_ID: ${{ inputs.request_id }}
+          EXECUTE: ${{ inputs.execute }}
+          CAPTURE_PHASE: dispatch
+          ASC_CAPTURE_CONFIG: ${{ vars.ASC_CAPTURE_CONFIG }}
+          MARKETING_R2_WRITER_ACCESS_KEY_ID: ${{ secrets.MARKETING_R2_WRITER_ACCESS_KEY_ID }}
+          MARKETING_R2_WRITER_SECRET_ACCESS_KEY: ${{ secrets.MARKETING_R2_WRITER_SECRET_ACCESS_KEY }}
+          ASC_KEY_ID: ${{ secrets.ASC_CAPTURE_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_CAPTURE_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_CAPTURE_PRIVATE_KEY }}
+        run: python scripts/marketing-screenshots/capture_hosted.py
+  capture-import:
+    needs: capture
+    if: inputs.execute && vars.ASC_CAPTURE_ENABLED == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 15
+    environment: marketing-fixtures
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Require independently verified XCResult exporter runtime
+        env:
+          EXPECTED_XCODE: ${{ vars.ASC_CAPTURE_XCODE_VERSION }}
+          DEVELOPER_DIR: ${{ vars.ASC_CAPTURE_DEVELOPER_DIR }}
+        run: |
+          test -n "$EXPECTED_XCODE" && test -n "$DEVELOPER_DIR"
+          test "$(xcodebuild -version | head -n 1)" = "$EXPECTED_XCODE"
+          xcrun xcresulttool export attachments --help >/dev/null
+      - run: python -m pip install -r scripts/marketing-screenshots/requirements.txt 'PyJWT[crypto]==2.10.1'
+      - name: Retrieve private Apple artifacts and transfer verified native PNGs
+        env:
+          REQUEST_ID: ${{ inputs.request_id }}
+          EXECUTE: ${{ inputs.execute }}
+          CAPTURE_PHASE: import
+          ASC_CAPTURE_CONFIG: ${{ vars.ASC_CAPTURE_CONFIG }}
+          DEVELOPER_DIR: ${{ vars.ASC_CAPTURE_DEVELOPER_DIR }}
+          MARKETING_R2_WRITER_ACCESS_KEY_ID: ${{ secrets.MARKETING_R2_WRITER_ACCESS_KEY_ID }}
+          MARKETING_R2_WRITER_SECRET_ACCESS_KEY: ${{ secrets.MARKETING_R2_WRITER_SECRET_ACCESS_KEY }}
+          ASC_KEY_ID: ${{ secrets.ASC_CAPTURE_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_CAPTURE_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_CAPTURE_PRIVATE_KEY }}
+        run: python scripts/marketing-screenshots/capture_hosted.py
+  capture-render:
+    needs: capture-import
+    if: inputs.execute && vars.ASC_CAPTURE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: marketing-fixtures
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r scripts/marketing-screenshots/requirements.txt
+      - name: Render exact verified native captures and commit private review batch
+        env:
+          REQUEST_ID: ${{ inputs.request_id }}
+          EXECUTE: ${{ inputs.execute }}
+          CAPTURE_PHASE: render
+          ASC_CAPTURE_CONFIG: ${{ vars.ASC_CAPTURE_CONFIG }}
+          MARKETING_R2_WRITER_ACCESS_KEY_ID: ${{ secrets.MARKETING_R2_WRITER_ACCESS_KEY_ID }}
+          MARKETING_R2_WRITER_SECRET_ACCESS_KEY: ${{ secrets.MARKETING_R2_WRITER_SECRET_ACCESS_KEY }}
+        run: python scripts/marketing-screenshots/capture_hosted.py

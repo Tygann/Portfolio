@@ -1,6 +1,73 @@
 import {readStoredZip,uploadReviewEntries} from './archive.mjs';
-export const page=`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Screenshot Studio</title><link rel="stylesheet" href="/style.css"><script type="module" src="/client.js"></script></head><body><main><header><div><span class="eyebrow">MARKETING</span><h1>Screenshot Studio</h1><p>Capture. Review. Deliver.</p></div><div><span class="private">Private · Owner only</span><form method="post" action="/logout"><button class="signout" type="submit">Sign out</button></form></div></header><nav aria-label="Apps" id="apps"></nav><section class="toolbar"><div><h2 id="appName"></h2><p id="batchCount"></p></div><div class="tools"><button id="capture">New capture</button><button id="importButton">Import batch</button><input id="importFolder" type="file" accept=".zip,application/zip" multiple hidden></div></section><div id="status" role="status" aria-live="polite"></div><div id="batches"></div><section class="jobs"><h2>Workflow activity</h2><div id="requests"></div></section></main></body></html>`;
-export const styles=`*{box-sizing:border-box}html{color-scheme:dark;font-family:system-ui,-apple-system,BlinkMacSystemFont,sans-serif;background:#090f1b;color:#edf4ff}body{margin:0}main{max-width:1100px;margin:auto;padding:24px}header{border:1px solid #365470;background:linear-gradient(155deg,#243c59,#1a2b42);border-radius:28px;box-shadow:0 15px 40px #03060d99;padding:26px;display:flex;justify-content:space-between;align-items:center;gap:16px}h1{font-size:clamp(26px,4vw,44px);letter-spacing:-.035em;margin:4px 0}h2{margin:0;font-size:22px}p{margin:8px 0;color:#b8c9dc}.eyebrow{font-size:11px;font-weight:700;letter-spacing:.16em;color:#b8d9f9}.signout{margin-top:10px;font-size:13px}.private{white-space:nowrap;font-size:13px;color:#b8d9f9}nav{display:flex;gap:8px;margin:25px 0;flex-wrap:wrap}nav a,button{display:inline-block;font:inherit;font-weight:600;color:#e7f1ff;text-decoration:none;border:1px solid #385371;background:#213953;padding:10px 16px;border-radius:15px;cursor:pointer}nav a[aria-current="page"],button.primary{background:#3478b6;border-color:#6faee7}button[hidden]{display:none}button:disabled{opacity:.45;cursor:not-allowed}.tools{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-block:18px}.card{background:#142235;border:1px solid #2a405a;border-radius:24px;overflow:hidden;margin:16px 0}.card .row{padding:18px 20px;background:#263d59;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.badge{font-size:12px;background:#152839;color:#bed4e8;border-radius:12px;padding:6px 10px}.gallery{padding:16px;display:grid;grid-template-columns:1fr 1fr;gap:16px}.gallery a{display:block;text-decoration:none;color:#c5d7e8}.gallery img{display:block;width:100%;height:auto;border-radius:14px;border:1px solid #38516c;background:#0a1321}.caption{display:block;margin:8px 0 0;font-size:13px}.footer{border-top:1px solid #2a405a;padding:16px 20px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}.footer button{font-size:14px}.jobs{margin-top:32px}.job{padding:12px 0;border-bottom:1px solid #2a405a;display:flex;gap:12px;justify-content:space-between}.empty{border:1px dashed #385371;padding:24px;border-radius:18px;color:#b8c9dc}#status{color:#c7e5fd}.download{color:#b8d9f9;font-size:13px}a:focus-visible,button:focus-visible{outline:3px solid #7dd8ff;outline-offset:3px}@media(max-width:680px){main{padding:15px}header{padding:20px;align-items:flex-start;flex-direction:column;border-radius:22px}.gallery{grid-template-columns:1fr}.card .row,.footer{padding:14px}.tools{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.toolbar{align-items:flex-start}.toolbar button{white-space:nowrap}.job{flex-direction:column}.footer button{flex:auto}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}`;
+export const page=`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Screenshot Studio</title><link rel="stylesheet" href="/style.css"><script type="module" src="/client.js"></script></head><body><header class="topbar"><div class="topbar-inner"><a class="brand" href="/">Screenshot Studio</a><div class="account"><span class="private">Private</span><form method="post" action="/logout"><button class="signout" type="submit">Sign out</button></form></div></div></header><main><div class="intro"><h1>Marketing screenshots</h1><p class="lede">Review and deliver screenshots for your apps.</p></div><nav aria-label="Apps" id="apps"></nav><section class="toolbar"><div><h2 id="appName"></h2><p id="batchCount"></p></div><div class="tools"><button id="capture">New capture</button><button id="importButton">Import batch</button><input id="importFolder" type="file" accept=".zip,application/zip" multiple hidden></div></section><div id="status" role="status" aria-live="polite"></div><div id="batches"></div><section class="jobs"><h2>Workflow activity</h2><div id="requests"></div></section></main></body></html>`;
+export const styles=`/* Portfolio palette, adapted from public/styles.css. */
+:root{
+  color-scheme:light dark;
+  --bg:#F8F7F4;--card:#FFFFFF;--text:#22252A;--text-2:#656970;
+  --hairline:rgba(34,37,42,.09);--nav-bg:rgba(248,247,244,.74);
+  --accent:#345F91;--button:#345F91;--on-button:#FFFFFF;
+  --field:radial-gradient(560px 520px at 10% -4%,rgba(137,166,200,.28),transparent 70%),radial-gradient(520px 480px at 92% 2%,rgba(224,210,187,.25),transparent 70%),linear-gradient(#EAF0F6,#F8F7F4 62%);
+  --font-display:system-ui,-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
+  --font-text:"SF Pro Text",-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
+  --radius-card:24px;--radius-control:8px;--radius-menu:16px;
+}
+@media(prefers-color-scheme:dark){:root{--bg:#191A1C;--card:#242629;--text:#F5F4F0;--text-2:#ADB1B8;--hairline:rgba(245,244,240,.08);--nav-bg:rgba(25,26,28,.74);--accent:#ACC8EA;--button:#ACC8EA;--on-button:#172536;--field:radial-gradient(560px 520px at 10% -4%,rgba(97,128,167,.18),transparent 70%),radial-gradient(520px 480px at 92% 2%,rgba(160,145,123,.10),transparent 70%),linear-gradient(#202329,#191A1C 62%);}}
+*{box-sizing:border-box}
+html{background:var(--bg);color:var(--text);font-family:var(--font-text);font-size:16px;line-height:1.47;letter-spacing:-.008em;-webkit-font-smoothing:antialiased}
+body{margin:0;background:var(--field) no-repeat top/100% 720px;min-height:100vh}
+.topbar{position:sticky;top:0;z-index:10;background:var(--nav-bg);backdrop-filter:saturate(150%) blur(24px);-webkit-backdrop-filter:saturate(150%) blur(24px);border-bottom:1px solid var(--hairline)}
+.topbar-inner{min-height:56px;max-width:1080px;margin:auto;padding:0 24px;display:flex;justify-content:space-between;align-items:center;gap:16px}
+.brand{color:var(--text);font-size:1.0625rem;font-weight:600;letter-spacing:-.01em}
+.account{display:flex;align-items:center;gap:16px}
+.account form{margin:0}
+.private{font-size:.8125rem;color:var(--text-2)}
+button.signout{border:0;background:none;color:var(--text);padding:0 4px;min-height:44px;border-radius:var(--radius-control);font-size:.8125rem;font-weight:500}
+main{max-width:1080px;margin:auto;padding:48px 24px 64px}
+.intro{margin-bottom:32px}
+h1,h2{font-family:var(--font-display);font-weight:600;line-height:1.12;letter-spacing:-.025em;margin:0}
+h1{font-size:clamp(2rem,4vw,3.25rem);letter-spacing:-.03em}
+h2{font-size:clamp(1.25rem,2.4vw,1.5rem)}
+p{margin:6px 0 0;color:var(--text-2)}
+.lede{font-size:clamp(1.0625rem,2vw,1.25rem);line-height:1.4;margin-top:12px}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+nav#apps{display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--hairline);padding-bottom:20px;margin-bottom:24px}
+nav#apps a,button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;font:inherit;font-size:.9375rem;font-weight:600;line-height:1.4;color:var(--text);text-decoration:none;border:1px solid color-mix(in srgb,var(--card) 92%,var(--text));background:var(--card);padding:10px 16px;border-radius:980px;cursor:pointer;transition:background-color .15s,color .15s}
+nav#apps a:hover,button:hover:not(:disabled){background:color-mix(in srgb,var(--card) 94%,var(--text))}
+nav#apps a[aria-current="page"],button.primary,#capture{background:var(--button);color:var(--on-button);border-color:color-mix(in srgb,var(--button) 84%,var(--on-button))}
+nav#apps a[aria-current="page"]:hover,button.primary:hover:not(:disabled),#capture:hover:not(:disabled){background:color-mix(in srgb,var(--button) 92%,var(--on-button))}
+button[hidden]{display:none}
+button:disabled{opacity:.48;cursor:not-allowed}
+.app-icon{display:block;flex:none;border-radius:25%;object-fit:contain}
+.app-title{display:flex;align-items:center;gap:12px}
+.toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px}
+.tools{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.card{background:var(--card);border:1px solid color-mix(in srgb,var(--card) 94%,var(--text));border-radius:var(--radius-card);overflow:hidden;margin:16px 0 24px;box-shadow:none}
+.card .row{padding:24px 24px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.row p{font-size:.875rem;margin:6px 0 0}
+.badge{font-size:.8125rem;color:var(--text-2);white-space:nowrap;background:transparent;border-radius:980px;line-height:1.4}
+.badge.approved{color:var(--accent);font-weight:600}
+.gallery{padding:0 24px 24px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.gallery a{display:block;min-width:0;text-decoration:none;color:var(--text)}
+.gallery img{display:block;width:100%;height:auto;border-radius:var(--radius-menu);border:1px solid var(--hairline);background:var(--bg)}
+.gallery a:hover .caption{color:var(--accent);text-decoration:underline}
+.caption{display:block;margin:8px 0 0;font-size:.875rem;font-weight:500;color:var(--text-2)}
+.footer{border-top:1px solid var(--hairline);padding:16px 24px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.footer button{font-size:.875rem}
+.downloads{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;width:100%;padding-top:8px}
+.download-label{color:var(--text-2);font-size:.8125rem}
+.download{font-size:.875rem;font-weight:500;min-height:44px;display:inline-flex;align-items:center}
+.jobs{margin-top:48px}
+.jobs h2{margin-bottom:12px}
+.job{padding:12px 0;border-bottom:1px solid var(--hairline);display:flex;gap:16px;justify-content:space-between;font-size:.9375rem}
+.empty{border:1px dashed color-mix(in srgb,var(--bg) 75%,var(--text));background:var(--card);padding:24px;border-radius:var(--radius-card);color:var(--text-2)}
+#status{color:var(--accent);margin-bottom:8px;overflow-wrap:anywhere;font-size:.875rem}
+#status:empty{display:none}
+a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+@media(max-width:680px){main{padding:32px 16px 48px}.topbar-inner{padding:0 16px}.account{gap:10px}.intro{margin-bottom:24px}nav#apps{gap:8px;margin-bottom:20px;padding-bottom:16px}nav#apps a{padding:9px 12px}.toolbar{align-items:flex-start;flex-wrap:wrap;gap:12px}.tools{justify-content:flex-start}.gallery{grid-template-columns:minmax(0,1fr);padding:0 16px 16px}.card .row,.footer{padding:16px}.job{gap:8px;flex-wrap:wrap}.footer button{flex:auto}.downloads{gap:0 12px}.jobs{margin-top:32px}}
+@media(prefers-reduced-motion:reduce){*{transition:none;scroll-behavior:auto}}
+@media(prefers-contrast:more){.card,nav#apps a,button{border-color:var(--text-2)}}
+`;
 export const client=`
 ${readStoredZip.toString()}
 ${uploadReviewEntries.toString()}
@@ -10,7 +77,7 @@ const el=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefine
 const by=id=>document.getElementById(id);
 const status=msg=>by('status').textContent=msg;
 async function api(path,opts){const r=await fetch(path,opts);const d=await r.json();if(!r.ok)throw Error(d.error||'Request failed');return d;}
-for(const [slug,name] of Object.entries({all:'All apps',...apps})){const a=el('a',name);a.href=slug==='all'?'/':'/'+slug;if(slug===app||(slug==='all'&&!app))a.setAttribute('aria-current','page');by('apps').append(a);}
+for(const [slug,name] of Object.entries({all:'All apps',...apps})){const a=el('a');if(slug!=='all'){const icon=el('img');icon.src='/icons/'+slug+'.png';icon.alt='';icon.width=24;icon.height=24;icon.className='app-icon';a.append(icon)}a.append(el('span',name));a.href=slug==='all'?'/':'/'+slug;if(slug===app||(slug==='all'&&!app))a.setAttribute('aria-current','page');by('apps').append(a);}
 by('appName').textContent=app?apps[app]:'All apps';by('capture').hidden=!app;
 function assetUrl(batch,path){return '/api/assets/'+app+'/'+batch.batchId+'/'+encodeURIComponent(path)}
 const requestMessage=r=>r.dispatchStatus==='dispatched'?'Hosted workflow started; awaiting verified result.':r.dispatchStatus==='dispatch-failed'?'Request saved, but hosted workflow could not start.':'Request saved to the workflow queue. Delivery is not complete until verified.';
@@ -28,18 +95,18 @@ by('capture').onclick=async()=>{if(!confirm('Request a fresh capture for '+apps[
 async function loadOverview(){
 const parent=by('batches');parent.replaceChildren();const rows=await Promise.all(Object.entries(apps).map(async ([slug,name])=>({slug,name,...await api('/api/batches/'+slug)})));
 by('batchCount').textContent='Latest review from each app';
-for(const {slug,name,batches} of rows){const card=el('article',undefined,'card'), head=el('div',undefined,'row'),title=el('div'),latest=batches[0];title.append(el('h2',name),el('p',latest?new Date(latest.createdAt).toLocaleString():'No complete batches yet'));head.append(title,el('span',latest?(latest.approved?'Approved':'Awaiting approval'):'Not imported','badge'));card.append(head);
+for(const {slug,name,batches} of rows){const card=el('article',undefined,'card'), head=el('div',undefined,'row'),title=el('div'),latest=batches[0];const label=el('div',undefined,'app-title'),icon=el('img');icon.src='/icons/'+slug+'.png';icon.alt='';icon.width=40;icon.height=40;icon.className='app-icon';label.append(icon,el('h2',name));title.append(label,el('p',latest?new Date(latest.createdAt).toLocaleString():'No complete batches yet'));head.append(title,el('span',latest?(latest.approved?'Approved':'Awaiting approval'):'Not imported',latest?.approved?'badge approved':'badge'));card.append(head);
 if(latest){const gallery=el('div',undefined,'gallery');for(const f of latest.files.filter(f=>f.kind==='comparison')){const a=el('a');a.href='/'+slug;const im=el('img');im.alt=f.path.includes('App-Store')?'App Store preview':'Website preview';im.src='/api/assets/'+slug+'/'+latest.batchId+'/'+encodeURIComponent(f.path);im.loading='lazy';a.append(im,el('span',im.alt,'caption'));gallery.append(a)}card.append(gallery)}
 const foot=el('div',undefined,'footer'),view=el('a','Open '+name,'download');view.href='/'+slug;foot.append(view);card.append(foot);parent.append(card)}
 const {requests}=await api('/api/requests');const list=by('requests');list.replaceChildren();for(const r of requests.slice(0,20)){const row=el('div',undefined,'job');row.append(el('span',apps[r.app]+' · '+r.action+' · '+new Date(r.requestedAt).toLocaleString()),el('span',r.status==='queued'&&r.dispatchStatus?r.dispatchStatus:r.status,'badge'));list.append(row)}if(!list.children.length)list.append(el('p','No workflow requests yet.'));
 }
 async function load(){if(!app)return loadOverview();const [{batches},{requests}]=await Promise.all([api('/api/batches/'+app),api('/api/requests')]);by('batchCount').textContent=batches.length+' review batch'+(batches.length===1?'':'es');const parent=by('batches');parent.replaceChildren();if(!batches.length)parent.append(el('div','No completed batches stored yet. Request a capture or import the approved review exports.','empty'));
 for(const [index,batch] of batches.entries()){
-const card=el('article',undefined,'card'), head=el('div',undefined,'row'), title=el('div');title.append(el('h2',index===0?'Latest batch':'Previous batch'),el('p',new Date(batch.createdAt).toLocaleString()));head.append(title,el('span',batch.approved?'Approved':'Awaiting approval','badge'));card.append(head);
+const card=el('article',undefined,'card'), head=el('div',undefined,'row'), title=el('div');title.append(el('h2',index===0?'Latest batch':'Previous batch'),el('p',new Date(batch.createdAt).toLocaleString()));head.append(title,el('span',batch.approved?'Approved':'Awaiting approval',batch.approved?'badge approved':'badge'));card.append(head);
 const gallery=el('div',undefined,'gallery');for(const f of batch.files.filter(f=>f.kind==='comparison')){const a=el('a');a.href=assetUrl(batch,f.path);a.target='_blank';a.rel='noopener';const img=el('img');img.src=a.href;img.alt=f.path.includes('App-Store')?'App Store screenshot comparison':'Website screenshot comparison';img.loading=index?'lazy':'eager';a.append(img,el('span',img.alt,'caption'));gallery.append(a)}card.append(gallery);
 const foot=el('div',undefined,'footer');if(!batch.approved)foot.append(action('approve','Approve batch',batch,'Approve this exact batch for future delivery? This does not publish anything.'));
 foot.append(action('website','Publish website',batch,'Publish these approved website assets to the live site?',!batch.approved),action('appstore','Stage App Store',batch,'Upload these screenshots to an editable App Store draft? No build submission or release.',!batch.approved));
-for(const f of batch.files.filter(f=>f.kind==='zip')){const a=el('a',f.path.split('/').pop(),'download');a.href=assetUrl(batch,f.path);foot.append(a);}card.append(foot);parent.append(card);
+const downloads=el('div',undefined,'downloads');downloads.append(el('span','Downloads','download-label'));for(const f of batch.files.filter(f=>f.kind==='zip')){const filename=f.path.split('/').pop(),label=filename.includes('iPhone-18-Pro')?'iPhone 18 Pro':filename.includes('iPhone-Duo')?'iPhone Duo':filename.includes('iPad')?'iPad Pro':filename.includes('Website')?'Website exports':filename;const a=el('a',label,'download');a.title=filename;a.href=assetUrl(batch,f.path);downloads.append(a);}foot.append(downloads);card.append(foot);parent.append(card);
 }
 const list=by('requests');list.replaceChildren();for(const r of requests.filter(r=>r.app===app).slice(0,20)){const row=el('div',undefined,'job');row.append(el('span',r.action+' · '+new Date(r.requestedAt).toLocaleString()),el('span',r.status==='queued'&&r.dispatchStatus?r.dispatchStatus:r.status,'badge'));list.append(row)}if(!list.children.length)list.append(el('p','No requests for this app.'));
 }

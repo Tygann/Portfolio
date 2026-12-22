@@ -29,3 +29,19 @@ test('owner callback creates an expiring tamper-proof session, without token sto
  const logout=await authRoute(req('/logout',{method:'POST',headers:{origin}}),env);assert.match(logout.headers.get('set-cookie'),/Max-Age=0/);
  assert.equal((await authRoute(req('/logout',{method:'POST',headers:{origin:'https://evil.test'}}),env)).status,403);
 });
+
+test('single GitHub App uses no OAuth scopes, proves exact owner installation, and discards both tokens',async()=>{
+ const appEnv={...env,GITHUB_APP_CLIENT_ID:'app-client',GITHUB_APP_CLIENT_SECRET:'app-secret-test',DISPATCH_INSTALLATION_ID:'1234'};
+ const a=await authRoute(req('/login?provider=app'),appEnv);const u=new URL(a.headers.get('location'));assert.equal(u.searchParams.get('client_id'),'app-client');assert.equal(u.searchParams.has('scope'),false);
+ const state=u.searchParams.get('state'),calls=[];const fetcher=async(url,opts)=>{calls.push([url,opts]);if(url.includes('access_token'))return Response.json({access_token:'user-token',refresh_token:'refresh-token',scope:'',token_type:'bearer'});if(url.includes('/repositories'))return Response.json({repositories:[{full_name:'Tygann/Portfolio'}],total_count:1});return Response.json({id:125503851})};
+ const r=await authRoute(req('/oauth/callback?code=code&state='+state,{headers:{cookie:cookie(a)}}),appEnv,fetcher);
+ assert.equal(r.status,302);assert.equal(calls[0][1].body.get('client_id'),'app-client');assert.equal(calls[0][1].body.get('client_secret'),'app-secret-test');assert.match(calls[2][0],/user\/installations\/1234\/repositories/);
+ const session=r.headers.getSetCookie().find(c=>c.startsWith('__Host-studio_session=')).split(';')[0];assert.doesNotMatch(session,/user-token|refresh-token/);assert.equal(await authenticated(req('/',{headers:{cookie:session}}),{...appEnv,STUDIO_AUTH_PROVIDER:'app'}),true);
+ const old=await issueSession(appEnv);assert.equal(await authenticated(req('/',{headers:{cookie:old.split(';')[0]}}),{...appEnv,STUDIO_AUTH_PROVIDER:'app'}),false);
+ const defaultApp=await authRoute(req('/login'),{...appEnv,STUDIO_AUTH_PROVIDER:'app'});assert.equal(new URL(defaultApp.headers.get('location')).searchParams.get('client_id'),'app-client');
+});
+test('GitHub App login refuses widened installation repository access',async()=>{
+ const e={...env,GITHUB_APP_CLIENT_ID:'app-client',GITHUB_APP_CLIENT_SECRET:'app-secret-test',DISPATCH_INSTALLATION_ID:'1234',STUDIO_AUTH_PROVIDER:'app'};
+ const a=await authRoute(req('/login'),e);const state=new URL(a.headers.get('location')).searchParams.get('state');
+ const r=await authRoute(req('/oauth/callback?code=code&state='+state,{headers:{cookie:cookie(a)}}),e,async(u)=>Response.json(u.includes('access_token')?{access_token:'private',scope:'',token_type:'bearer'}:u.includes('/repositories')?{repositories:[{full_name:'Tygann/Portfolio'},{full_name:'Tygann/iWatch'}],total_count:2}:{id:125503851}));assert.equal(r.status,403);
+});

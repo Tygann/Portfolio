@@ -20,7 +20,7 @@ async function manifest(bucket,app,id) {
 async function readJSON(bucket,key) {const o=await bucket.get(key);return o&&o.size<=1024*1024?JSON.parse(await o.text()):null;}
 async function listKeys(bucket,prefix) {let keys=[], cursor;do {const o=await bucket.list({prefix,cursor,limit:1000});keys.push(...o.objects.map(x=>x.key));cursor=o.truncated?o.cursor:undefined;}while(cursor&&keys.length<10000);return keys;}
 const smokeReady=env=>dispatchConfigured(env)&&actionEnabled(env,'smoke')&&!['website','appstore','capture'].some(a=>actionEnabled(env,a));
-const smokeControl='<section class="diagnostic"><div><h2>Workflow diagnostics</h2><p>Verify dispatch and private state only. No capture or delivery.</p></div><div class="tools"><button type="button" id="verifyWorkflow">Verify workflow</button><button type="button" id="refreshSmoke" hidden>Refresh verification</button></div><div id="smokeResults" role="status" aria-live="polite"></div></section>';
+const smokeControl='<section class="diagnostic"><div><h2>Workflow Verification</h2><p>Verify dispatch and private state only. No capture or delivery.</p></div><div class="tools"><button type="button" id="verifyWorkflow">Verify Workflow</button><button type="button" id="refreshSmoke" hidden>Refresh Verification</button></div><div id="smokeResults" role="status" aria-live="polite"></div></section>';
 const statusKey=(app,batch)=>'studio/state/'+app+'/'+batch+'/approval.json';
 async function workflowResult(bucket,record){
   const base='studio/results/'+record.requestId+'/', fields=['requestId','app','action'];
@@ -95,7 +95,7 @@ export default {async fetch(request,env,ctx){
   if(path==='/'||APPS.some(a=>path==='/'+a))return reply(page.replace('<!-- studio-diagnostic -->',smokeReady(env)?smokeControl:''),200,'text/html; charset=utf-8');
   if(path==='/client.js')return reply(client,200,'text/javascript; charset=utf-8');
   if(path==='/style.css')return reply(styles,200,'text/css; charset=utf-8');
-  const icon=path.match(/^\/icons\/(iwatch|homestead|renfo)\.png$/);
+  const icon=path.match(/^\/icons\/(iwatch|homestead|renfo|me)\.png$/);
   if(icon)return reply(await resolveStudioIcon(icon[1]),200,'image/png');
   let smoke=path.match(/^\/api\/smoke\/([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/);
   if(smoke){const id=smoke[1],dispatch=await readJSON(b,'studio/smoke/'+id+'/dispatch.json'),result=await readJSON(b,'studio/smoke/'+id+'/result.json');if(!dispatch||dispatch.requestId!==id)return fail('Smoke request not found',404);const verified=result?.requestId===id&&result.runId===dispatch.runId&&result.status==='verified'?result:null;const workflow=verified?null:await runStatusReader(env)(dispatch);return reply({dispatch,result:verified,workflow});}

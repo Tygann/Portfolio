@@ -1,12 +1,12 @@
 import { studioIcon } from './icons.mjs';
-const APPS=new Set(['iwatch','homestead','renfo']),MAX=512*1024,PNG=[137,80,78,71,13,10,26,10];
+const APPS=new Set(['iwatch','homestead','renfo','me']),MAX=512*1024,PNG=[137,80,78,71,13,10,26,10];
 // Fetch ONLY the owner's canonical, public, generated light artwork. Never
 // propagate the incoming request, authorization, cookies or query string.
 // Bypass upstream cache, so a normal Portfolio deploy changes the Studio icon.
 export async function resolveStudioIcon(app,fetcher=fetch){
  if(!APPS.has(app))return null;
  try{
-  const req=new Request('https://tylerkeegan.com/icons/'+app+'-light-web.png',{method:'GET',headers:{Accept:'image/png'},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(3000)});
+  const req=new Request('https://tylerkeegan.com/icons/'+(app==='me'?'me-web.png':app+'-light-web.png'),{method:'GET',headers:{Accept:'image/png'},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(3000)});
   const r=await fetcher(req);
   if(r.status!==200||r.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='image/png'||!r.body)return studioIcon(app);
   const declared=r.headers.get('content-length');

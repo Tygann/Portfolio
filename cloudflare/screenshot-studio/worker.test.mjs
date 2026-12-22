@@ -35,3 +35,16 @@ test('diagnostic button only appears in authenticated smoke-only configured stud
 
 test('mismatched dispatch and private claim run must be reviewed, not reported complete',async()=>{const f=await setup();const loaded=await (await f.fetch('/api/manifests/iwatch/'+id)).json();const req=action=>f.fetch('/api/requests',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({app:'iwatch',action,batchId:id,manifestSha256:loaded.manifestSha256})});await req('approve');const queued=await (await req('website')).json();const base='studio/results/'+queued.requestId+'/',claim={schemaVersion:1,requestId:queued.requestId,app:'iwatch',action:'website',runId:'456',status:'running',updatedAt:'2026-12-22T00:00:00Z'};f.env.STUDIO_BUCKET.map.set('studio/dispatch/'+queued.requestId+'.json',JSON.stringify({requestId:queued.requestId,status:'dispatched',runId:'123'}));f.env.STUDIO_BUCKET.map.set(base+'claim.json',JSON.stringify(claim));f.env.STUDIO_BUCKET.map.set(base+'terminal.json',JSON.stringify({...claim,status:'complete'}));const r=(await (await f.fetch('/api/requests')).json()).requests[0];assert.equal(r.status,'needs-review');assert.equal(r.runId,'123');assert.equal(r.claimRunId,'456');assert.equal(r.retryAllowed,false);});
 test('Studio selector uses one private fixed light icon per app, never theme-specific routes',async()=>{const f=await setup();for(const app of ['iwatch','homestead','renfo']){assert.equal((await f.fetch('/icons/'+app+'.png')).status,200);for(const appearance of ['light','dark'])assert.equal((await f.fetch('/icons/'+app+'-'+appearance+'.png')).status,404)}});
+
+test('Studio header uses the canonical avatar and keeps troubleshooting behind an authenticated collapsed disclosure',async()=>{
+ const f=await setup();const html=await (await f.fetch('/')).text();
+ assert.match(html,/class="brand"[^>]*><img[^>]*src="\/icons\/me.png"/);
+ assert.match(html,/<details class="troubleshooting">/);
+ assert.match(html,/>Sign Out<\/button>/);
+ assert.doesNotMatch(html,/class="private"/);
+ assert.doesNotMatch(html,/id="verifyWorkflow"/);
+ assert.equal((await f.fetch('/icons/me.png',{},false)).status,401);
+ assert.equal((await f.fetch('/icons/me.png')).status,200);
+ Object.assign(f.env,{STUDIO_SMOKE_ENABLED:'true',DISPATCH_APP_ID:'123',DISPATCH_INSTALLATION_ID:'456',DISPATCH_PRIVATE_KEY_PKCS8:'x'.repeat(1001)});
+ const enabled=await (await f.fetch('/')).text();assert.match(enabled,/<details class="troubleshooting">[\s\S]*id="verifyWorkflow"/);
+});

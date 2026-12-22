@@ -1,6 +1,12 @@
 // Account display only: no credentials, user-selected URLs, or private GitHub data.
 const MAX_PROFILE=64*1024,MAX_AVATAR=256*1024;
 const fallback={name:'',login:''};
+// Existing signed sessions created before display metadata was added can still
+// identify the verified owner when the public GitHub API is rate-limited or
+// unavailable. Verified against the connected GitHub account's exact numeric ID.
+// This is cosmetic display data only, never used to authorize a session.
+const LEGACY_OWNER_PROFILE=Object.freeze({'125503851':Object.freeze({name:'Tyler',login:'Tygann'})});
+const legacyProfile=ownerId=>Object.hasOwn(LEGACY_OWNER_PROFILE,ownerId)?{...LEGACY_OWNER_PROFILE[ownerId]}:fallback;
 const genericAvatar={type:'image/svg+xml; charset=utf-8',bytes:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><circle cx="48" cy="48" r="48" fill="#D8DCE1"/><circle cx="48" cy="35" r="17" fill="#697480"/><path d="M17 83c2-20 13-30 31-30s29 10 31 30" fill="#697480"/></svg>'};
 const fixedOwner=id=>typeof id==='string'&&/^[1-9][0-9]{0,15}$/.test(id)&&Number.isSafeInteger(Number(id));
 export function ownerProfile(user,ownerId){
@@ -25,9 +31,9 @@ export async function resolveOwnerProfile(ownerId,stored,fetcher=fetch){
  try{
   const req=new Request('https://api.github.com/user/'+ownerId,{method:'GET',headers:{accept:'application/vnd.github+json','user-agent':'Portfolio Screenshot Studio'},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(3000)});
   const response=await fetcher(req),bytes=await boundedBytes(response,MAX_PROFILE);
-  if(!bytes)return fallback;
-  return ownerProfile(JSON.parse(new TextDecoder().decode(bytes)),ownerId)||fallback;
- }catch{return fallback}
+  if(!bytes)return legacyProfile(ownerId);
+  return ownerProfile(JSON.parse(new TextDecoder().decode(bytes)),ownerId)||legacyProfile(ownerId);
+ }catch{return legacyProfile(ownerId)}
 }
 function validPng(bytes){if(!bytes||bytes.length<33||![137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v)||String.fromCharCode(...bytes.slice(12,16))!=='IHDR')return false;const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),w=v.getUint32(16),h=v.getUint32(20);return w>0&&h>0&&w<=512&&h<=512}
 function validJpeg(bytes){

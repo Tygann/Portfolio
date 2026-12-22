@@ -19,3 +19,12 @@ test('avatar uses exact fixed owner URL, bounded PNG/JPEG and generic fallback',
  for(const invalid of [new Response('<svg/>',{headers:{'content-type':'image/svg+xml'}}),new Response('invalid',{headers:{'content-type':'image/png'}}),new Response(new Uint8Array(300000),{headers:{'content-type':'image/jpeg'}})]){const result=await resolveOwnerAvatar('123',async()=>invalid);assert.equal(result.type,'image/svg+xml; charset=utf-8');}
  assert.equal((await resolveOwnerAvatar('123?url=https://evil.test',()=>{throw Error('not called')})).type,'image/svg+xml; charset=utf-8');
 });
+test('verified legacy owner bootstrap applies only to exact ID and unavailable public lookup',async()=>{
+ const owner='125503851',configured={name:'Tyler',login:'Tygann'};
+ assert.deepEqual(await resolveOwnerProfile(owner,null,async()=>new Response('limited',{status:429})),configured);
+ assert.deepEqual(await resolveOwnerProfile(owner,null,async()=>{throw Error('timeout')}),configured);
+ assert.deepEqual(await resolveOwnerProfile(owner,null,async()=>Response.json({id:123,login:'wrong'})),configured);
+ assert.deepEqual(await resolveOwnerProfile(owner,null,async()=>Response.json({id:125503851,name:'Updated Name',login:'updated'})),{name:'Updated Name',login:'updated'});
+ assert.deepEqual(await resolveOwnerProfile(owner,{name:'OAuth Name',login:'oauth'},()=>{throw Error('not called')}),{name:'OAuth Name',login:'oauth'});
+ assert.deepEqual(await resolveOwnerProfile('125503852',null,async()=>new Response('limited',{status:429})),{name:'',login:''});
+});

@@ -1,5 +1,6 @@
 import { page, client, styles } from './ui.mjs';
 import { authRoute,authenticated,signInResponse } from './auth.mjs';
+import { importRoute } from './import.mjs';
 const APPS=['iwatch','homestead','renfo'], HEX=/^[0-9a-f]{64}$/;
 const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-frame-options':'DENY','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"};
 const reply=(data,status=200,type='application/json')=>new Response(type==='application/json'?JSON.stringify(data):data,{status,headers:{...headers,'content-type':type}});
@@ -49,6 +50,7 @@ export default {async fetch(request,env,ctx){
   try{const auth=await authRoute(request,env);if(auth)return auth;
   const path=new URL(request.url).pathname,b=env.STUDIO_BUCKET;
   if(!await authenticated(request,env)){if(request.method==='GET'&&(path==='/'||APPS.some(a=>path==='/'+a)))return signInResponse(request,env);return fail('Authentication required',401);}
+  const importing=await importRoute(request,env);if(importing)return importing;
   if(request.method==='POST'&&path==='/api/requests')return requestAction(request,env,ctx);
   if(request.method!=='GET')return fail('Method not allowed',405);
   if(path==='/'||APPS.some(a=>path==='/'+a))return reply(page,200,'text/html; charset=utf-8');

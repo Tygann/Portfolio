@@ -58,3 +58,5 @@ test('capture picker readiness is authenticated and mirrors existing dispatch ga
  f.env.STUDIO_CAPTURE_EXECUTE_ENABLED='false';assert.match(await (await f.fetch('/')).text(),/data-capture-ready="false"/);
  assert.equal([...f.env.STUDIO_BUCKET.map.keys()].filter(k=>k.startsWith('studio/requests/')).length,0);
 });
+
+test('Studio favicon is the canonical authenticated avatar and remains privately noncacheable',async()=>{const f=await setup();assert.match(await (await f.fetch('/')).text(),/<link rel="icon" type="image\/png" href="\/icons\/me\.png">/);assert.equal((await f.fetch('/icons/me.png',{},false)).status,401);const icon=await f.fetch('/icons/me.png');assert.equal(icon.status,200);assert.equal(icon.headers.get('cache-control'),'private, no-store');});

@@ -113,6 +113,24 @@ def make_ui_macos_attestation(w,value,observation):
     # workflow fingerprint includes them and is sealed in the proof config.
     return {**v,'apiLastModifiedDate':date,'apiLinkage':value}
 
+def verify_selected_macos_resource(mac,observation):
+    name,version=mac.get('name'),mac.get('version')
+    if observation is None:
+        require((name,version)==(PROOF_MACOS_NAME,PROOF_MACOS_BUILD),'selected macOS name or build has changed')
+        return
+    v=validate_ui_macos_observation(observation)
+    # A current linked resource can describe the provider's stable alias itself,
+    # rather than the resolved host. Require the exact native stable label,
+    # reject beta/unknown labels or contradictory concrete builds, and keep the
+    # real linked ID in the fingerprint. The separate compatible host catalog
+    # is checked before dispatch and the actual host is enforced by the receipt.
+    exact=(name,version)==(v['name'],v['build'])
+    alias_name=name in ('Latest Release',f"Latest Release (Currently {v['name']} ({v['build']}))")
+    alias_version=isinstance(version,str) and re.fullmatch(r'[A-Za-z _-]{1,40}',version) and re.sub(r'[ _-]','',version.lower()) in {'latestrelease','lateststable','stable','latest'}
+    print('Proof macOS linked resource name: '+('resolved' if name==v['name'] else 'stable alias' if alias_name else 'other'),flush=True)
+    print('Proof macOS linked resource version: '+('resolved' if version==v['build'] else 'stable alias' if alias_version else 'other'),flush=True)
+    require(exact or (alias_name and (version==v['build'] or alias_version)),'selected macOS name or build has changed')
+
 def proof_relationship_response(client,ui_observation=None):
     original=client.req('GET',PROOF_WORKFLOW_PATH)
     w=original['data'];attrs=w['attributes']
@@ -166,7 +184,7 @@ def proof_relationship_response(client,ui_observation=None):
         make_ui_macos_attestation(result['data'],None,ui_observation)
     else:
         mac=proof_included(result,'macOsVersion',refs['macOsVersion'])['attributes']
-        require((mac.get('name'),mac.get('version'))==((ui_observation['name'],ui_observation['build']) if ui_observation is not None else (PROOF_MACOS_NAME,PROOF_MACOS_BUILD)),'selected macOS name or build has changed')
+        verify_selected_macos_resource(mac,ui_observation)
     return result
 
 class ProofWorkflowClient:

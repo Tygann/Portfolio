@@ -41,7 +41,7 @@ jobs:
         env:
           EXECUTE: 'false'
           DISCOVER_LOG_POLICY: 'true'
-          ASC_NATIVE_POST_TEST_DISCOVERY_CONFIG: ${{ vars.ASC_NATIVE_POST_TEST_DISCOVERY_CONFIG }}
+          ASC_NATIVE_POST_TEST_DISCOVERY_CONFIG: ${{ secrets.ASC_NATIVE_POST_TEST_DISCOVERY_CONFIG }}
           ASC_KEY_ID: ${{ secrets.ASC_CAPTURE_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_CAPTURE_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_CAPTURE_PRIVATE_KEY }}
@@ -52,7 +52,7 @@ jobs:
           EXECUTE: ${{ inputs.execute }}
           DISCOVER_LOG_POLICY: 'false'
           PROOF_ID: ${{ inputs.proof_id }}
-          ASC_NATIVE_POST_TEST_PROOF_CONFIG: ${{ vars.ASC_NATIVE_POST_TEST_PROOF_CONFIG }}
+          ASC_NATIVE_POST_TEST_PROOF_CONFIG: ${{ secrets.ASC_NATIVE_POST_TEST_PROOF_CONFIG }}
           MARKETING_R2_WRITER_ACCESS_KEY_ID: ${{ secrets.MARKETING_R2_WRITER_ACCESS_KEY_ID }}
           MARKETING_R2_WRITER_SECRET_ACCESS_KEY: ${{ secrets.MARKETING_R2_WRITER_SECRET_ACCESS_KEY }}
           ASC_KEY_ID: ${{ secrets.ASC_CAPTURE_KEY_ID }}

@@ -29,6 +29,11 @@ class ProofTests(unittest.TestCase):
    self.assertEqual(validate.call_args.args[2]['workflowFingerprint'],expected)
   res['data']['attributes']['name']='Default'
   with self.assertRaises(ValueError):discover_workflow_fingerprint(c)
+ def test_workflow_private_config_is_masked_in_public_actions_logs(self):
+  p=Path(__file__).resolve().parents[3]/'.github/workflows/marketing-native-post-test-proof.yml';source=p.read_text()
+  for name in ('ASC_NATIVE_POST_TEST_DISCOVERY_CONFIG','ASC_NATIVE_POST_TEST_PROOF_CONFIG'):
+   self.assertIn('${{ secrets.'+name+' }}',source)
+   self.assertNotIn('${{ vars.'+name+' }}',source)
  def test_discovery_ids_are_supplied_only_by_protected_config(self):
   data={'runId':RUN,'sourceRefId':REF,'actionId':'44444444-4444-4444-8444-444444444444','artifactId':'55555555-5555-4555-8555-555555555555'}
   self.assertEqual(validate_discovery_config(data),data)

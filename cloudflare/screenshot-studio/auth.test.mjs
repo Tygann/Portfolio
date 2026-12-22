@@ -28,6 +28,7 @@ test('owner callback creates an expiring tamper-proof session, without token sto
  const expired=await issueSession(env,Date.now()-9*3600000);assert.equal(await authenticated(req('/',{headers:{cookie:expired.split(';')[0]}}),env),false);
  const logout=await authRoute(req('/logout',{method:'POST',headers:{origin}}),env);assert.match(logout.headers.get('set-cookie'),/Max-Age=0/);
  assert.equal((await authRoute(req('/logout',{method:'POST',headers:{origin:'https://evil.test'}}),env)).status,403);
+ for(const opts of [{method:'POST'},{method:'POST',headers:{origin:'null'}},{method:'GET',headers:{origin}}]){const rejected=await authRoute(req('/logout',opts),env);assert.equal(rejected.status,403);assert.equal(rejected.headers.get('set-cookie'),null)}
 });
 
 test('single GitHub App uses no OAuth scopes, proves exact owner installation, and discards both tokens',async()=>{

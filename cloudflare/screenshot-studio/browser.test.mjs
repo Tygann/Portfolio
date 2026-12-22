@@ -13,7 +13,7 @@ const id='a'.repeat(64), digest='b'.repeat(64);
 function luminance(rgb){const v=rgb.match(/[\d.]+/g).slice(0,3).map(Number).map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return v[0]*.2126+v[1]*.7152+v[2]*.0722}
 async function assertBadge(locator,variant){assert.ok((await locator.getAttribute('class')).split(/\s+/).includes('status-'+variant));const {fg,bg}=await locator.evaluate(el=>({fg:getComputedStyle(el).color,bg:getComputedStyle(el).backgroundColor}));const a=luminance(fg),b=luminance(bg);assert.ok((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,'status text contrast: '+fg+' on '+bg)}
 function fixture(app,comparisonBytes) {
- const files=[];for(const [k,n] of [['comparison',2],['website-responsive',30],['website-replacement',app==='renfo'?8:10],['zip',4]])for(let i=1;i<=n;i++)files.push({path:k==='comparison'?(i===1?'App-Store-Comparison.jpg':'Website-Comparison.jpg'):k+'-'+i+(k==='zip'?'.zip':'.webp'),sha256:digest,bytes:k==='comparison'?comparisonBytes:3,kind:k});
+ const files=[];for(const [k,n] of [['comparison',2],['website-responsive',30],['website-replacement',app==='renfo'?8:10],['zip',4]])for(let i=1;i<=n;i++)files.push({path:k==='comparison'?(i===1?'App-Store-Comparison.jpg':'Website-Comparison.jpg'):k==='zip'?['Website-Exports.zip','iPad-Pro.zip','iPhone-Duo.zip','iPhone-18-Pro.zip'][i-1]:k+'-'+i+'.webp',sha256:digest,bytes:k==='comparison'?comparisonBytes:3,kind:k});
  for(const gallery of ['iphone','duo','ipad'])for(let i=1;i<=5;i++)files.push({path:gallery+'/'+i+'.png',sha256:digest,bytes:3,kind:'store',order:i,gallery});
  return {schemaVersion:1,app,batchId:id,createdAt:'2026-12-22T00:00:00Z',files};
 }
@@ -68,9 +68,11 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  assert.equal(await page.getByRole('link',{name:/View iWatch batch dated/}).count(),0);
  assert.equal(await page.locator('article.card').count(),completedCount);
  const allIw=page.locator('article.card[data-app=iwatch]').first();assert.equal(await allIw.getByRole('button',{name:'Approve Batch'}).count(),1);
- assert.equal(await allIw.getByRole('button',{name:'Publish Website'}).isDisabled(),true);
- assert.equal(await allIw.getByRole('button',{name:'Stage App Store'}).isDisabled(),true);
- assert.equal(await allIw.locator('.downloads .download').count(),4);
+ assert.equal(await allIw.getByRole('button',{name:'Publish Website'}).count(),0);
+ assert.equal(await allIw.getByRole('button',{name:'Stage App Store'}).count(),0);
+ assert.equal(await allIw.locator('.downloads .download').count(),4);assert.deepEqual(await allIw.locator('.downloads .download').allTextContents(),['iPhone 18 Pro','iPhone Duo','iPad Pro','Website Exports']);const downloadGroup=allIw.getByRole('group',{name:'Downloads'});assert.equal(await downloadGroup.getByRole('link').count(),4);assert.equal(await downloadGroup.getByText('Downloads',{exact:true}).count(),0);assert.equal(await downloadGroup.locator('svg.download-glyph').getAttribute('aria-hidden'),'true');assert.ok(await downloadGroup.getByRole('link').evaluateAll(links=>links.every(a=>a.getAttribute('href').startsWith('/api/assets/iwatch/'))));
+ const downloadBox=await allIw.locator('.downloads').boundingBox(),controlsBox=await allIw.locator('.delivery-controls').boundingBox(),cardBox=await allIw.boundingBox();
+ assert.ok(controlsBox.x>downloadBox.x);assert.ok(Math.abs(cardBox.x+cardBox.width-controlsBox.x-controlsBox.width-24)<=2);assert.ok(Math.abs(controlsBox.y-downloadBox.y)<28);
  const expectedId=await allIw.getAttribute('data-batch-id');const approvalPosts=[];
  await page.route('**/api/requests',async route=>{if(route.request().method()!=='POST')return route.continue();approvalPosts.push(route.request().postDataJSON());return route.fulfill({status:201,contentType:'application/json',body:'{}'})});
  await allIw.getByRole('button',{name:'Approve Batch'}).click();await page.locator('#batches[aria-busy=false]').waitFor();
@@ -159,7 +161,7 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  assert.equal(await page.locator('.incoming-batch').count(),2);
  assert.equal(await page.locator('figure figcaption').count(),completedCount*2);
  assert.deepEqual(await page.locator('figure figcaption').allTextContents(),Array.from({length:completedCount},()=>['App Store','Website']).flat());
- assert.equal(await page.locator('figure a figcaption').count(),0);
+ assert.equal(await page.locator('figure a figcaption').count(),0);assert.ok(await page.locator('figure figcaption').evaluateAll(els=>els.every(e=>getComputedStyle(e).textAlign==='center')));
  assert.ok((await page.locator('article.card[data-app=iwatch] figure a').first().getAttribute('href')).startsWith('/api/assets/iwatch/'));
  assert.notEqual(await page.locator('figure a').nth(0).getAttribute('href'),await page.locator('figure a').nth(1).getAttribute('href'));
  await page.route('**/api/requests',async route=>{if(route.request().method()!=='GET')return route.continue();return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({requests:[{app:'iwatch',action:'capture',requestId:'fake',requestedAt:'2026-12-22T09:00:00Z',status:'needs-review',githubConclusion:'cancelled',runId:'123',retryAllowed:false}]})})});
@@ -180,30 +182,40 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  assert.equal(await page.locator('.incoming-batch .badge').innerText(),'Not Started');
  assert.equal(await page.locator('article.card .activity').count(),0);
  assert.equal(await page.locator('article.card .row .badge').first().innerText(),'Awaiting Approval');
- assert.equal(await page.locator('article.card').count(),iwCompletedCount);assert.deepEqual(await page.locator('figure figcaption').allTextContents(),Array.from({length:iwCompletedCount},()=>['App Store','Website']).flat());assert.equal(await page.locator('article.card').first().getByRole('button',{name:'Approve Batch'}).count(),1);
+ assert.equal(await page.locator('article.card').count(),iwCompletedCount);assert.ok(await page.locator('figure figcaption').evaluateAll(els=>els.every(e=>getComputedStyle(e).textAlign==='center')));assert.deepEqual(await page.locator('figure figcaption').allTextContents(),Array.from({length:iwCompletedCount},()=>['App Store','Website']).flat());assert.equal(await page.locator('article.card').first().getByRole('button',{name:'Approve Batch'}).count(),1);
  if(process.env.STUDIO_VISUAL_OUTPUT){await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/incoming-detail-desktop.png',fullPage:true});await page.setViewportSize({width:390,height:844});await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/incoming-detail-mobile.png',fullPage:true});await page.setViewportSize({width:1280,height:800});}
  await page.getByRole('link',{name:'All',exact:true}).click();await page.locator('.incoming-batch').first().waitFor();
  assert.equal(await page.locator('details.troubleshooting').count(),0);
  assert.equal(await page.getByRole('link',{name:'All',exact:true}).getAttribute('aria-current'),'page');
  assert.equal(await page.locator('#capture').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(52, 95, 145)');
  assert.equal(await page.locator('#moreButton').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)');
- assert.equal(await page.locator('#apps a img').count(),3);await page.locator('#apps a img').evaluateAll(imgs=>Promise.all(imgs.map(im=>im.decode())));assert.equal(await page.getByRole('link',{name:'All',exact:true}).locator('img').count(),0);if(process.env.STUDIO_VISUAL_OUTPUT){await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/light-desktop.png',fullPage:true});}await page.getByRole('link',{name:'Homestead',exact:true}).click();await page.getByRole('button',{name:'Approve Batch'}).waitFor();await page.waitForFunction(()=>getComputedStyle(document.querySelector('#apps a[data-app=homestead]')).backgroundColor==='rgb(21, 96, 200)');assert.equal(await page.getByRole('button',{name:'Publish Website'}).isDisabled(),true);await page.getByRole('button',{name:'Approve Batch'}).click();await page.locator('article.card .row .status-success').waitFor();for(const scheme of ['light','dark']){await page.emulateMedia({colorScheme:scheme});await assertBadge(page.locator('article.card .row .badge'),'success')}await page.emulateMedia({colorScheme:'light'});await page.getByRole('button',{name:'Publish Website'}).click();await page.locator('article.card .activity').getByText('Action Disabled',{exact:true}).waitFor();
- assert.equal([...map.keys()].filter(k=>k.startsWith('studio/requests/')).length,4);assert.match(await page.locator('#status').innerText(),/disabled/);
- await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);assert.deepEqual(errors,[]);
+ assert.equal(await page.locator('#apps a img').count(),3);await page.locator('#apps a img').evaluateAll(imgs=>Promise.all(imgs.map(im=>im.decode())));assert.equal(await page.getByRole('link',{name:'All',exact:true}).locator('img').count(),0);if(process.env.STUDIO_VISUAL_OUTPUT){await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/light-desktop.png',fullPage:true});}await page.getByRole('link',{name:'Homestead',exact:true}).click();await page.getByRole('button',{name:'Approve Batch'}).waitFor();await page.waitForFunction(()=>getComputedStyle(document.querySelector('#apps a[data-app=homestead]')).backgroundColor==='rgb(21, 96, 200)');assert.equal(await page.getByRole('button',{name:'Publish Website'}).count(),0);assert.equal(await page.getByRole('button',{name:'Stage App Store'}).count(),0);assert.equal(await page.locator('.downloads .download').count(),4);assert.deepEqual(await page.locator('.downloads .download').allTextContents(),['iPhone 18 Pro','iPhone Duo','iPad Pro','Website Exports']);assert.equal(await page.getByRole('group',{name:'Downloads'}).getByRole('link').count(),4);await page.getByRole('button',{name:'Approve Batch'}).click();await page.locator('article.card .row .status-success').waitFor();for(const scheme of ['light','dark']){await page.emulateMedia({colorScheme:scheme});await assertBadge(page.locator('article.card .row .badge'),'success')}await page.emulateMedia({colorScheme:'light'});
+ assert.equal(await page.getByRole('button',{name:'Approve Batch'}).count(),0);assert.equal(await page.getByRole('button',{name:'Publish Website'}).isDisabled(),true);assert.equal(await page.getByRole('button',{name:'Stage App Store'}).isDisabled(),true);assert.equal(await page.getByText('Delivery setup is still being verified.',{exact:true}).count(),1);assert.equal(await page.locator('.downloads .download').count(),4);
+ if(process.env.STUDIO_VISUAL_OUTPUT)await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/approved-disabled.png',fullPage:true});
+ assert.equal([...map.keys()].filter(k=>k.startsWith('studio/requests/')).length,3);assert.match(await page.locator('#status').innerText(),/approved/);
+ await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+ const mobileDownloads=await page.locator('article.card .downloads').boundingBox(),mobileControls=await page.locator('article.card .delivery-controls').boundingBox();assert.ok(mobileControls.y>=mobileDownloads.y+mobileDownloads.height);assert.deepEqual(errors,[]);
  // Mock an explicitly configured capture-ready page only. Every POST is intercepted before the Worker can see it.
  const sent=[];
  await page.route('**/api/requests',async route=>{if(route.request().method()!=='POST')return route.continue();sent.push(route.request().postDataJSON());return route.fulfill({status:202,contentType:'application/json',body:JSON.stringify({dispatchStatus:'dispatched'})})});
- Object.assign(env,{STUDIO_DISPATCH_ENABLED:'true',STUDIO_CAPTURE_EXECUTE_ENABLED:'true',DISPATCH_APP_ID:'123',DISPATCH_INSTALLATION_ID:'456',DISPATCH_PRIVATE_KEY_PKCS8:'x'.repeat(1001)});
+ Object.assign(env,{STUDIO_DISPATCH_ENABLED:'true',STUDIO_CAPTURE_EXECUTE_ENABLED:'true',STUDIO_WEBSITE_EXECUTE_ENABLED:'true',STUDIO_APPSTORE_EXECUTE_ENABLED:'false',DISPATCH_APP_ID:'123',DISPATCH_INSTALLATION_ID:'456',DISPATCH_PRIVATE_KEY_PKCS8:'x'.repeat(1001)});
  await page.getByRole('link',{name:'All',exact:true}).click();await page.reload();await page.locator('article.card').getByRole('heading',{name:'iWatch',exact:true}).first().waitFor();
+ const approved=page.locator('article.card[data-app=homestead]');await approved.locator('.status-success').waitFor();assert.equal(await approved.getByRole('button',{name:'Approve Batch'}).count(),0);
+ assert.equal(await approved.getByRole('button',{name:'Publish Website'}).isDisabled(),false);assert.equal(await approved.getByRole('button',{name:'Stage App Store'}).isDisabled(),true);assert.equal(await approved.getByText('App Store staging setup is still being verified.',{exact:true}).count(),1);
+ const approvedId=await approved.getAttribute('data-batch-id'),manifest=map.get('studio/batches/homestead/'+approvedId+'/manifest.json'),approvedSha=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(manifest))).toString('hex');
+ await approved.getByRole('button',{name:'Publish Website'}).click();await page.locator('#batches[aria-busy=false]').waitFor();assert.deepEqual(sent,[{app:'homestead',action:'website',batchId:approvedId,manifestSha256:approvedSha}]);
+ env.STUDIO_APPSTORE_EXECUTE_ENABLED='true';await page.reload();await approved.locator('.status-success').waitFor();assert.equal(await approved.getByRole('button',{name:'Stage App Store'}).isDisabled(),false);assert.equal(await approved.getByText(/setup is still being verified/).count(),0);assert.equal(await approved.locator('.downloads .download').count(),4);
+ await approved.getByRole('button',{name:'Stage App Store'}).click();await page.locator('#batches[aria-busy=false]').waitFor();assert.deepEqual(sent,[{app:'homestead',action:'website',batchId:approvedId,manifestSha256:approvedSha},{app:'homestead',action:'appstore',batchId:approvedId,manifestSha256:approvedSha}]);sent.length=0;
+ if(process.env.STUDIO_VISUAL_OUTPUT)await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/approved-ready.png',fullPage:true});
  await page.getByRole('button',{name:'New Batch',exact:true}).click();
  assert.equal(await picker.getByRole('button',{name:'Start Capture'}).isDisabled(),true);
  await picker.getByRole('checkbox',{name:'iWatch'}).check();await picker.getByRole('checkbox',{name:'Renfo'}).check();
  assert.equal(await picker.getByRole('button',{name:'Start Capture'}).isDisabled(),false);
  await picker.getByRole('button',{name:'Start Capture'}).click();await picker.waitFor({state:'hidden'});
- assert.deepEqual(sent,[{app:'iwatch',action:'capture'},{app:'renfo',action:'capture'}]);assert.equal([...map.keys()].filter(k=>k.startsWith('studio/requests/')).length,4);
+ assert.deepEqual(sent,[{app:'iwatch',action:'capture'},{app:'renfo',action:'capture'}]);assert.equal([...map.keys()].filter(k=>k.startsWith('studio/requests/')).length,3);
  assert.deepEqual(errors,[]);
  // Smoke UI proof: fake configuration and intercept all smoke requests before the Worker.
- Object.assign(env,{STUDIO_CAPTURE_EXECUTE_ENABLED:'false',STUDIO_SMOKE_ENABLED:'true'});
+ Object.assign(env,{STUDIO_CAPTURE_EXECUTE_ENABLED:'false',STUDIO_WEBSITE_EXECUTE_ENABLED:'false',STUDIO_APPSTORE_EXECUTE_ENABLED:'false',STUDIO_SMOKE_ENABLED:'true'});
  const smokeId='12345678-abcd-4abc-8abc-123456789abc';let smokePosts=0;
  await page.route(/\/api\/smoke(?:\/[^?]+)?$/,async route=>{if(route.request().method()==='POST'){smokePosts++;assert.deepEqual(route.request().postDataJSON(),{});return route.fulfill({status:202,contentType:'application/json',body:JSON.stringify({requestId:smokeId,status:'dispatched',runId:'99'})})}return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({dispatch:{requestId:smokeId,status:'dispatched',runId:'99'},result:{status:'verified'}})})});
  await page.reload();await page.getByRole('heading',{name:'Batches',exact:true}).waitFor();
@@ -222,4 +234,23 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  assert.equal(await page.getByRole('link',{name:'Sign In'}).count(),1);assert.deepEqual(errors,[]);
 
  }finally{await browser?.close();await new Promise(r=>server.close(r));}
+});
+
+test('real browser Sign Out keeps strict Origin protection and clears the synthetic session',async()=>{
+ const env={STUDIO_HOST:'studio.example.test',GITHUB_CLIENT_ID:'test',GITHUB_CLIENT_SECRET:'test-secret',GITHUB_OWNER_ID:'123',STUDIO_SESSION_KEY:'a'.repeat(64),STUDIO_BUCKET:{list:async()=>({truncated:false,objects:[]}),get:async()=>null}};
+ const signed=(await issueSession(env)).split(';')[0],value=signed.slice(signed.indexOf('=')+1),seen=[];let localOrigin,rejectNext=false;
+ const server=http.createServer(async(req,res)=>{const parts=[];for await(const chunk of req)parts.push(chunk);const headers={...req.headers};if(req.headers.origin===localOrigin)headers.origin='https://'+env.STUDIO_HOST;if(req.url==='/logout'){const observation={origin:req.headers.origin??null,cookie:!!headers.cookie};seen.push(observation);if(rejectNext){rejectNext=false;res.writeHead(503,{'content-type':'text/plain'});res.end('Temporarily unavailable');return}}
+ const result=await worker.fetch(new Request('https://'+env.STUDIO_HOST+req.url,{method:req.method,headers,body:parts.length?Buffer.concat(parts):undefined}),env,{});
+ const outgoing=Object.fromEntries(result.headers),setCookies=result.headers.getSetCookie();if(setCookies.length)outgoing['set-cookie']=setCookies;if(req.url==='/logout')Object.assign(seen.at(-1),{status:result.status,cookieExpires:setCookies.filter(c=>c.includes('Max-Age=0')).length});
+ res.writeHead(result.status,outgoing);res.end(Buffer.from(await result.arrayBuffer()))});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));localOrigin='http://127.0.0.1:'+server.address().port;
+ let browser;
+ try{browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/tmp/chromium',args:['--no-sandbox']});const context=await browser.newContext();await context.addCookies([{name:'__Host-studio_session',value,domain:'127.0.0.1',path:'/',secure:true,httpOnly:true,sameSite:'Lax'}]);const page=await context.newPage();await page.goto(localOrigin);await page.getByRole('button',{name:'Sign Out'}).waitFor();
+ // Native navigation POST reproduces the reported failure without weakening CSRF.
+ await page.evaluate(()=>document.querySelector('form[action="/logout"]').submit());await page.getByText('Invalid request',{exact:true}).waitFor();assert.deepEqual(seen[0],{origin:'null',cookie:true,status:403,cookieExpires:0});assert.equal((await page.request.get(localOrigin+'/api/batches/iwatch')).status(),200);
+ await page.goto(localOrigin);await page.getByRole('button',{name:'Sign Out'}).waitFor();
+ rejectNext=true;await page.getByRole('button',{name:'Sign Out'}).click();await page.getByText('Could not sign out. Please try again.',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Sign Out'}).isEnabled(),true);assert.equal(seen[1].origin,localOrigin);assert.equal((await page.request.get(localOrigin+'/api/batches/iwatch')).status(),200);
+ await page.getByRole('button',{name:'Sign Out'}).click();await page.getByRole('link',{name:'Continue with GitHub'}).waitFor();assert.deepEqual(seen[2],{origin:localOrigin,cookie:true,status:302,cookieExpires:2});
+ assert.equal((await page.request.get(localOrigin+'/api/batches/iwatch')).status(),401);assert.equal((await context.cookies()).some(c=>c.name==='__Host-studio_session'),false);assert.equal(await page.locator('#batches').count(),0);
+ }finally{await browser?.close();await new Promise(r=>server.close(r))}
 });

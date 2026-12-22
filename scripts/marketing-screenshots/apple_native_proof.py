@@ -29,6 +29,8 @@ def validate_config(config):
     require(isinstance(row,dict) and set(row)==set(expected)|{'sha','workflowFingerprint'} and all(row.get(k)==v for k,v in expected.items())
             and SHA.fullmatch(row['sha']) and re.fullmatch(r'[a-f0-9]{64}',row['workflowFingerprint']),'only the exact configured iWatch iPad test-only workflow is permitted')
     require(config['artifactHosts']==['cvws.icloud-content.com'] and config['postTestApps']==['iwatch'] and validate_post_policy(config,'iwatch'),'exact Apple log policy required')
+    policy=config['postTestLogPolicy'];template=policy['fileNameTemplate']
+    require(policy['format']=='zip' and template.endswith('.zip') and policy['members']==[template[:-4]+'/ci_post_xcodebuild.log'],'proof must bind to exact generated post-script log member')
     return row
 
 def prepare_run(t,client,config,rid,runid,execute):
@@ -98,7 +100,8 @@ def describe_prior_log(name,data):
                 if not item.is_dir():
                     require(item.file_size<=MAX_LOG_MEMBER,"oversized prior log member");members.append(p.as_posix())
         require(bool(members),"empty prior log archive")
-        return {'fileNameTemplate':template,'format':'zip','members':sorted(members)}
+        require(name.endswith('.zip') and set(members)=={name[:-4]+'/ci_pre_xcodebuild.log',name[:-4]+'/xcodebuild-test-without-building.log'},'prior Apple log members do not match exact test action root')
+        return {'fileNameTemplate':template,'format':'zip','members':[template[:-4]+'/ci_post_xcodebuild.log']}
     require(len(data)<=MAX_LOG_MEMBER,"oversized direct prior log")
     data.decode('utf-8') # Verify text format but never return any content.
     return {'fileNameTemplate':template,'format':'text','members':[]}
@@ -108,31 +111,39 @@ def validate_discovery_config(data):
     return data
 
 def discover_workflow_fingerprint(client):
+    print('Read-only stage: authenticate current workflow snapshot',flush=True)
     w=client.req('GET',f'/v1/ciWorkflows/{WORKFLOW}?include=repository,product,xcodeVersion,macOsVersion')['data']
     attrs=w['attributes'];require(w['id']==WORKFLOW and relation(w,'product')==PRODUCT and attrs.get('name')=='Marketing Matrix iPad (Private)','wrong Apple proof workflow')
     fp=hashv({'product':PRODUCT,'repository':relation(w,'repository'),'attributes':attrs,'xcodeVersion':relation(w,'xcodeVersion'),'macOsVersion':relation(w,'macOsVersion')})
     # Reuse the regular strict verifier for exact manual branch, test-only action,
     # destination, no release and selected Xcode/runtime. Re-read, don't trust first GET.
     row={'role':'ipad','appearance':'dark','workflowId':WORKFLOW,'productId':PRODUCT,'branch':BRANCH,'scheme':SCHEME,'sha':'771e30ee202f62bd8397f298ec078120bcb7abe1','workflowFingerprint':fp}
+    print('Read-only stage: verify exact current test-only workflow fingerprint',flush=True)
     workflow_snapshot(client,'iwatch',row)
+    print('Read-only current workflow fingerprint verified: '+fp,flush=True)
     return fp
 
 def discover_prior_log(client,discovery):
+    print('Read-only stage: validate protected prior identity shape',flush=True)
     ids=validate_discovery_config(discovery)
     # This exact, already completed and user-authorized iPad action is read only.
     row={'role':'ipad','appearance':'dark','workflowId':WORKFLOW,'productId':PRODUCT,'branch':BRANCH,'scheme':SCHEME,
          'sha':'20ee26419f37cb1d0edf1a91d00d4fb6d487c091','workflowFingerprint':'8cc88742180491bda7d52746b92ea70b9463110f4c051bd099091cbd8f18fd63'}
     old={'row':row,**{k:ids[k] for k in ('runId','sourceRefId','actionId')}}
+    print('Read-only stage: verify prior completed Apple run and action',flush=True)
     verified=verify_post_run(client,old,require_complete=True)
     require(verified is not None and verified['buildNumber']==189,"prior Apple proof identity changed")
     prior_log=ids['artifactId']
+    print('Read-only stage: verify exact prior log artifact metadata',flush=True)
     matches=[a for a in client.list(f"/v1/ciBuildActions/{old['actionId']}/artifacts") if a['id']==prior_log]
     require(len(matches)==1,"prior authenticated log artifact missing")
     meta=matches[0]['attributes'];a=client.req('GET',f'/v1/ciArtifacts/{prior_log}')['data']['attributes']
     require(meta['fileType']==a['fileType']=='LOG_BUNDLE' and meta['fileName']==a['fileName'] and
             type(a['fileSize']) is int and 0<a['fileSize']==meta['fileSize']<=MAX_LOG,"prior log artifact identity mismatch")
     with tempfile.TemporaryDirectory(prefix='prior-apple-log-meta-',dir=os.environ.get('RUNNER_TEMP')) as td:
+        print('Read-only stage: fetch exact log artifact privately',flush=True)
         path=Path(td)/'log';client.download(a['downloadUrl'],path,a['fileSize'],{'cvws.icloud-content.com'})
+        print('Read-only stage: inspect archive member metadata (not log contents)',flush=True)
         return describe_prior_log(a['fileName'],path.read_bytes())
 
 def main():
@@ -142,8 +153,8 @@ def main():
     execute=os.environ.get('EXECUTE')=='true'
     if os.environ.get('DISCOVER_LOG_POLICY')=='true':
         require(not execute,'read-only log policy discovery cannot start a proof')
-        metadata=discover_prior_log(client,json.loads(os.environ['ASC_NATIVE_POST_TEST_DISCOVERY_CONFIG']))
         fingerprint=discover_workflow_fingerprint(client)
+        metadata=discover_prior_log(client,json.loads(os.environ['ASC_NATIVE_POST_TEST_DISCOVERY_CONFIG']))
         print(json.dumps({'logPolicy':metadata,'workflowFingerprint':fingerprint},sort_keys=True));return
     t=Transport(os.environ['MARKETING_R2_WRITER_ACCESS_KEY_ID'],os.environ['MARKETING_R2_WRITER_SECRET_ACCESS_KEY'])
     config=json.loads(os.environ['ASC_NATIVE_POST_TEST_PROOF_CONFIG'])

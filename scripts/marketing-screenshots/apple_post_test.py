@@ -159,6 +159,22 @@ def _safe_member(entry,seen,total,bound):
     require(total<=bound and len(seen)<=10000,"archive exceeds private extraction bounds")
     return p,total
 
+def expand_log_policy(policy,*,product,build,scheme,device):
+    """Resolve exact Apple per-build log member names; no globs or path attributes."""
+    from string import Formatter
+    values={'product':product,'build':build,'scheme':scheme,'device':device}
+    members=[]
+    for template in policy['members']:
+        require(isinstance(template,str) and 0<len(template)<=256,"invalid log member template")
+        parts=list(Formatter().parse(template));fields=[f for _,f,_,_ in parts if f is not None]
+        require(not fields or sorted(fields)==sorted(values),"unexpected log member fields")
+        require(all(not spec and not conversion for _,field,spec,conversion in parts if field is not None),"unexpected member format")
+        path=template.format(**values)
+        p=PurePosixPath(path)
+        require(re.fullmatch(r"[A-Za-z0-9 ()_./-]{1,256}",path) and not p.is_absolute() and '..' not in p.parts and p.as_posix()==path,"unsafe exact log member")
+        members.append(path)
+    return {**policy,'members':members}
+
 def log_texts(data,policy):
     require(len(data)<=MAX_LOG,"Apple log artifact exceeds bound")
     if policy["format"]=="text":

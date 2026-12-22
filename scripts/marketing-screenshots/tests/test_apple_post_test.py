@@ -66,6 +66,12 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(log_texts(b.getvalue(),{"format":"zip","members":["Logs/ci_post_xcodebuild.log"]}),[b"stdout"])
         with self.assertRaises(ValueError):log_texts(b.getvalue(),{"format":"zip","members":["unknown.log"]})
         with self.assertRaises(ValueError):log_texts(b.getvalue(),{"format":"zip","members":["../bad.log"]})
+    def test_dynamic_post_log_member_expands_exact_actual_build(self):
+        policy={'format':'zip','fileNameTemplate':'{product} Build {build} Logs for {scheme} test-without-building on {device}.zip','members':['{product} Build {build} Logs for {scheme} test-without-building on {device}/ci_post_xcodebuild.log']}
+        data=expand_log_policy(policy,product='iWatch',build=190,scheme='iWatch-MarketingCapture',device='iPad Pro 13-inch (M5)')
+        self.assertEqual(data['members'],['iWatch Build 190 Logs for iWatch-MarketingCapture test-without-building on iPad Pro 13-inch (M5)/ci_post_xcodebuild.log'])
+        bad=dict(policy,members=['{product.__class__}/bad']);
+        with self.assertRaises(ValueError):expand_log_policy(bad,product='iWatch',build=190,scheme='iWatch-MarketingCapture',device='iPad Pro 13-inch (M5)')
     def test_native_inventory_archive_traversal(self):
         b=io.BytesIO()
         with zipfile.ZipFile(b,"w") as z:z.writestr("../escape","bad")

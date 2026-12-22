@@ -13,7 +13,8 @@ async function api(path,opts){const r=await fetch(path,opts);const d=await r.jso
 for(const [slug,name] of Object.entries({all:'All apps',...apps})){const a=el('a',name);a.href=slug==='all'?'/':'/'+slug;if(slug===app||(slug==='all'&&!app))a.setAttribute('aria-current','page');by('apps').append(a);}
 by('appName').textContent=app?apps[app]:'All apps';by('capture').hidden=!app;
 function assetUrl(batch,path){return '/api/assets/'+app+'/'+batch.batchId+'/'+encodeURIComponent(path)}
-function action(name,label,batch,ask,disabled=false){const b=el('button',label,label==='Approve batch'?'primary':'');b.disabled=disabled;b.onclick=async()=>{if(ask&&!confirm(ask))return;b.disabled=true;try{const payload={app,action:name};if(batch)Object.assign(payload,{batchId:batch.batchId,manifestSha256:batch.manifestSha256});await api('/api/requests',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});status(name==='approve'?'Batch approved.':'Request saved to the workflow queue. Delivery is not complete until verified.');await load()}catch(e){status(e.message);b.disabled=false;}};return b;}
+const requestMessage=r=>r.dispatchStatus==='dispatched'?'Hosted workflow started; awaiting verified result.':r.dispatchStatus==='dispatch-failed'?'Request saved, but hosted workflow could not start.':'Request saved to the workflow queue. Delivery is not complete until verified.';
+function action(name,label,batch,ask,disabled=false){const b=el('button',label,label==='Approve batch'?'primary':'');b.disabled=disabled;b.onclick=async()=>{if(ask&&!confirm(ask))return;b.disabled=true;try{const payload={app,action:name};if(batch)Object.assign(payload,{batchId:batch.batchId,manifestSha256:batch.manifestSha256});const result=await api('/api/requests',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});status(name==='approve'?'Batch approved.':requestMessage(result));await load()}catch(e){status(e.message);b.disabled=false;}};return b;}
 by('importButton').onclick=()=>by('importFolder').click();
 by('importFolder').onchange=async()=>{
  const picked=[...by('importFolder').files],button=by('importButton');button.disabled=true;
@@ -23,14 +24,14 @@ by('importFolder').onchange=async()=>{
   status('Import complete. All files verified; nothing published.');await load();
  }catch(e){status(e.message)}finally{button.disabled=false;by('importFolder').value=''}
 };
-by('capture').onclick=async()=>{if(!confirm('Request a fresh capture for '+apps[app]+'? No publishing will occur.'))return;try{await api('/api/requests',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({app,action:'capture'})});status('Capture request queued.');await load()}catch(e){status(e.message)}};
+by('capture').onclick=async()=>{if(!confirm('Request a fresh capture for '+apps[app]+'? No publishing will occur.'))return;try{const result=await api('/api/requests',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({app,action:'capture'})});status(requestMessage(result));await load()}catch(e){status(e.message)}};
 async function loadOverview(){
 const parent=by('batches');parent.replaceChildren();const rows=await Promise.all(Object.entries(apps).map(async ([slug,name])=>({slug,name,...await api('/api/batches/'+slug)})));
 by('batchCount').textContent='Latest review from each app';
 for(const {slug,name,batches} of rows){const card=el('article',undefined,'card'), head=el('div',undefined,'row'),title=el('div'),latest=batches[0];title.append(el('h2',name),el('p',latest?new Date(latest.createdAt).toLocaleString():'No complete batches yet'));head.append(title,el('span',latest?(latest.approved?'Approved':'Awaiting approval'):'Not imported','badge'));card.append(head);
 if(latest){const gallery=el('div',undefined,'gallery');for(const f of latest.files.filter(f=>f.kind==='comparison')){const a=el('a');a.href='/'+slug;const im=el('img');im.alt=f.path.includes('App-Store')?'App Store preview':'Website preview';im.src='/api/assets/'+slug+'/'+latest.batchId+'/'+encodeURIComponent(f.path);im.loading='lazy';a.append(im,el('span',im.alt,'caption'));gallery.append(a)}card.append(gallery)}
 const foot=el('div',undefined,'footer'),view=el('a','Open '+name,'download');view.href='/'+slug;foot.append(view);card.append(foot);parent.append(card)}
-const {requests}=await api('/api/requests');const list=by('requests');list.replaceChildren();for(const r of requests.slice(0,20)){const row=el('div',undefined,'job');row.append(el('span',apps[r.app]+' · '+r.action+' · '+new Date(r.requestedAt).toLocaleString()),el('span',r.status,'badge'));list.append(row)}if(!list.children.length)list.append(el('p','No workflow requests yet.'));
+const {requests}=await api('/api/requests');const list=by('requests');list.replaceChildren();for(const r of requests.slice(0,20)){const row=el('div',undefined,'job');row.append(el('span',apps[r.app]+' · '+r.action+' · '+new Date(r.requestedAt).toLocaleString()),el('span',r.status==='queued'&&r.dispatchStatus?r.dispatchStatus:r.status,'badge'));list.append(row)}if(!list.children.length)list.append(el('p','No workflow requests yet.'));
 }
 async function load(){if(!app)return loadOverview();const [{batches},{requests}]=await Promise.all([api('/api/batches/'+app),api('/api/requests')]);by('batchCount').textContent=batches.length+' review batch'+(batches.length===1?'':'es');const parent=by('batches');parent.replaceChildren();if(!batches.length)parent.append(el('div','No completed batches stored yet. Request a capture or import the approved review exports.','empty'));
 for(const [index,batch] of batches.entries()){
@@ -40,7 +41,7 @@ const foot=el('div',undefined,'footer');if(!batch.approved)foot.append(action('a
 foot.append(action('website','Publish website',batch,'Publish these approved website assets to the live site?',!batch.approved),action('appstore','Stage App Store',batch,'Upload these screenshots to an editable App Store draft? No build submission or release.',!batch.approved));
 for(const f of batch.files.filter(f=>f.kind==='zip')){const a=el('a',f.path.split('/').pop(),'download');a.href=assetUrl(batch,f.path);foot.append(a);}card.append(foot);parent.append(card);
 }
-const list=by('requests');list.replaceChildren();for(const r of requests.filter(r=>r.app===app).slice(0,20)){const row=el('div',undefined,'job');row.append(el('span',r.action+' · '+new Date(r.requestedAt).toLocaleString()),el('span',r.status,'badge'));list.append(row)}if(!list.children.length)list.append(el('p','No requests for this app.'));
+const list=by('requests');list.replaceChildren();for(const r of requests.filter(r=>r.app===app).slice(0,20)){const row=el('div',undefined,'job');row.append(el('span',r.action+' · '+new Date(r.requestedAt).toLocaleString()),el('span',r.status==='queued'&&r.dispatchStatus?r.dispatchStatus:r.status,'badge'));list.append(row)}if(!list.children.length)list.append(el('p','No requests for this app.'));
 }
 load().catch(e=>status(e.message));
 `;

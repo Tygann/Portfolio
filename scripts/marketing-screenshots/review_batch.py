@@ -77,7 +77,8 @@ def object_path(app,batch,rel=None):
     if not rel or '\\' in rel or any(x in ('','.','..') for x in rel.split('/')) or any(ord(x)<32 for x in rel):raise ValueError('Invalid object path')
     return prefix+'files/'+quote(rel,safe='/~')
 def request(path,key,secret,payload=None):
-    allowed=path.startswith(f'/{BUCKET}/studio/batches/') or (payload is None and (re.fullmatch(rf'/{BUCKET}/studio/requests/[a-f0-9]{{64}}\.json',path) or re.fullmatch(rf'/{BUCKET}/studio/state/(iwatch|homestead|renfo)/[a-f0-9]{{64}}/approval\.json',path)))
+    rid=r'(?:[a-f0-9]{64}|[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})'
+    allowed=path.startswith(f'/{BUCKET}/studio/batches/') or re.fullmatch(rf'/{BUCKET}/studio/results/{rid}/(?:claim|terminal)\.json',path) or (payload is None and (re.fullmatch(rf'/{BUCKET}/studio/requests/{rid}\.json',path) or re.fullmatch(rf'/{BUCKET}/studio/state/(iwatch|homestead|renfo)/[a-f0-9]{{64}}/approval\.json',path)))
     if not allowed or not re.fullmatch(r'[a-zA-Z0-9]{32}',key) or not re.fullmatch(r'[a-zA-Z0-9]{64}',secret):raise ValueError('Invalid scoped credentials or path')
     now=datetime.now(timezone.utc);date=now.strftime('%Y%m%d');stamp=now.strftime('%Y%m%dT%H%M%SZ');scope=f'{date}/auto/s3/aws4_request';method='GET' if payload is None else 'PUT';body=digest(payload or b'')
     h={'host':HOST,'x-amz-content-sha256':body,'x-amz-date':stamp}

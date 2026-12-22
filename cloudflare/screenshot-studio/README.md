@@ -22,3 +22,22 @@ python -m unittest discover -s tests -p 'test_appstore_delivery.py'
 ```
 
 Deployment configuration includes only nonsecret OAuth client and owner identifiers; secrets must be provisioned separately. Do not enable public routes before verifying deny-by-default protection.
+
+## Hosted dispatch enrollment (not enabled by default)
+
+An independent private GitHub App with Actions read/write and mandatory Metadata
+read on **only Tygann/Portfolio** can mint short-lived installation tokens.
+The OAuth login remains identity-only. Store the App ID/installation ID and
+base64 DER PKCS#8 private key in protected Worker settings; never commit them.
+The Worker dispatches only `screenshot-studio.yml` on main, with a single
+immutable request ID. `STUDIO_DISPATCH_ENABLED` must remain false until the
+workflow exists on main, the repository environment is authorized for that
+exact branch, and a test dispatch verifies the request handoff. Execution is
+separately disabled by default (`STUDIO_EXECUTE_ENABLED`).
+
+The workflow verifies the private request and approval, uses a one-time
+conditional claim for actual website or App Store delivery, and writes a
+separate terminal result only after verification. A failed or ambiguous
+delivery is not automatically repeated. The fresh capture action is still
+fail-closed pending live Apple build/artifact and render orchestration.
+No screenshot content, private fixture, or credentials belong in Git history.

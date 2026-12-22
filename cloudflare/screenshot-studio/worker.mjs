@@ -1,6 +1,7 @@
 import { page, client, styles } from './ui.mjs';
 import { authRoute,authenticated,signInResponse } from './auth.mjs';
 import { importRoute } from './import.mjs';
+import { dispatchConfigured,dispatchRequest } from './dispatch.mjs';
 const APPS=['iwatch','homestead','renfo'], HEX=/^[0-9a-f]{64}$/;
 const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-frame-options':'DENY','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"};
 const reply=(data,status=200,type='application/json')=>new Response(type==='application/json'?JSON.stringify(data):data,{status,headers:{...headers,'content-type':type}});
@@ -18,6 +19,17 @@ async function manifest(bucket,app,id) {
 async function readJSON(bucket,key) {const o=await bucket.get(key);return o&&o.size<=1024*1024?JSON.parse(await o.text()):null;}
 async function listKeys(bucket,prefix) {let keys=[], cursor;do {const o=await bucket.list({prefix,cursor,limit:1000});keys.push(...o.objects.map(x=>x.key));cursor=o.truncated?o.cursor:undefined;}while(cursor&&keys.length<10000);return keys;}
 const statusKey=(app,batch)=>'studio/state/'+app+'/'+batch+'/approval.json';
+async function workflowResult(bucket,record){
+  const base='studio/results/'+record.requestId+'/', fields=['requestId','app','action'];
+  const valid=(v,statuses)=>v&&v.schemaVersion===1&&fields.every(k=>v[k]===record[k])&&/^[0-9]{1,30}$/.test(v.runId||'')&&Number.isFinite(Date.parse(v.updatedAt))&&statuses.includes(v.status);
+  const claim=await readJSON(bucket,base+'claim.json');if(!valid(claim,['running']))return null;
+  const terminal=await readJSON(bucket,base+'terminal.json');return valid(terminal,['complete','failed','blocked'])&&terminal.runId===claim.runId?terminal:claim;
+}
+async function queueReply(record,env){
+  if(env.STUDIO_DISPATCH_ENABLED!=='true'||!dispatchConfigured(env))return reply(record,202);
+  const result=await dispatchRequest(env,record);
+  return reply({...record,dispatchStatus:result.status},202);
+}
 async function requestAction(req,env,ctx) {
   if(req.headers.get('origin')!==new URL(req.url).origin||req.headers.get('content-type')!=='application/json')return fail('Invalid request origin or type',403);
   const raw=await req.text();if(raw.length>2048)return fail('Request too large',413);
@@ -28,7 +40,7 @@ async function requestAction(req,env,ctx) {
   if(action==='capture'){
     const requestId=crypto.randomUUID(), record={schemaVersion:1,requestId,app,action,status:'queued',requestedAt:new Date().toISOString()};
     await bucket.put('studio/requests/'+requestId+'.json',JSON.stringify(record));
-    return reply(record,202);
+    return queueReply(record,env);
   }
   const loaded=await manifest(bucket,app,batchId);if(!loaded||loaded.manifestSha256!==manifestSha256)return fail('Review the exact batch first',409);
   const files=loaded.manifest.files;
@@ -44,10 +56,10 @@ async function requestAction(req,env,ctx) {
   const requestId=await sha([app,batchId,manifestSha256,action].join(':'));
   const record={schemaVersion:1,requestId,app,batchId,manifestSha256,action,status:'queued',requestedAt:new Date().toISOString()};
   const key='studio/requests/'+requestId+'.json';const result=await bucket.put(key,JSON.stringify(record),{onlyIf:{etagDoesNotMatch:'*'}});
-  return reply(result?record:await readJSON(bucket,key),202);
+  return queueReply(result?record:await readJSON(bucket,key),env);
 }
 export default {async fetch(request,env,ctx){
-  try{const auth=await authRoute(request,env);if(auth)return auth;
+  try{const url=new URL(request.url);if(url.protocol==='http:'&&url.host===env.STUDIO_HOST){if(!['GET','HEAD'].includes(request.method))return fail('HTTPS required',400);url.protocol='https:';return new Response(null,{status:308,headers:{...headers,location:url.href}});}const auth=await authRoute(request,env);if(auth)return auth;
   const path=new URL(request.url).pathname,b=env.STUDIO_BUCKET;
   if(!await authenticated(request,env)){if(request.method==='GET'&&(path==='/'||APPS.some(a=>path==='/'+a)))return signInResponse(request,env);return fail('Authentication required',401);}
   const importing=await importRoute(request,env);if(importing)return importing;
@@ -62,7 +74,7 @@ export default {async fetch(request,env,ctx){
   if(m){const v=await manifest(b,m[1],m[2]);return v?reply({...v,approval:await readJSON(b,statusKey(m[1],m[2]))}):fail('Batch not found',404);}
   m=path.match(/^\/api\/assets\/([^/]+)\/([^/]+)\/(.+)$/);
   if(m){const v=await manifest(b,m[1],m[2]);let p;try{p=decodeURIComponent(m[3]);}catch{return fail('Invalid path',404);}const f=v?.manifest.files.find(x=>x.path===p);if(!f)return fail('Asset not found',404);const o=await b.get(batchPath(m[1],m[2])+'/files/'+p);if(!o||o.size!==f.bytes)return fail('Asset not found',404);const h={...headers,'content-type':fileType(p),'content-length':String(f.bytes)};if(fileType(p)==='application/zip')h['content-disposition']='attachment';return new Response(o.body,{headers:h});}
-  if(path==='/api/requests'){const keys=await listKeys(b,'studio/requests/');const requests=[];for(const k of keys.filter(k=>/^studio\/requests\/[a-f0-9-]+\.json$/.test(k))){const r=await readJSON(b,k);if(r)requests.push(r);}return reply({requests:requests.sort((a,b)=>b.requestedAt.localeCompare(a.requestedAt))});}
+  if(path==='/api/requests'){const keys=await listKeys(b,'studio/requests/');const requests=[];for(const k of keys.filter(k=>/^studio\/requests\/[a-f0-9-]+\.json$/.test(k))){const r=await readJSON(b,k);if(r){const dispatch=await readJSON(b,"studio/dispatch/"+r.requestId+".json");const result=await workflowResult(b,r);requests.push({...r,...(dispatch?{dispatchStatus:dispatch.status}:{}),...(result?{status:result.status,runId:result.runId}:{})});}}return reply({requests:requests.sort((a,b)=>b.requestedAt.localeCompare(a.requestedAt))});}
   return fail('Not found',404);
   }catch{return fail('Studio operation failed',503);}
 }};

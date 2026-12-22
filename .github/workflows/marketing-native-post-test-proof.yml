@@ -10,6 +10,10 @@ on:
         description: 'Read only the exact previous iPad log metadata; no Apple build or upload'
         type: boolean
         default: false
+      recover_from_run:
+        description: 'Verify an already completed immutable proof; original GitHub run ID; no new Apple build'
+        type: string
+        default: ''
       execute:
         description: 'Start exactly one iWatch iPad test-only proof only after approval'
         type: boolean
@@ -34,7 +38,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r scripts/marketing-screenshots/requirements.txt 'PyJWT[crypto]==2.10.1'
       - name: Reject ambiguous read-only and execution flags
-        if: inputs.discover_log_policy && inputs.execute
+        if: (inputs.discover_log_policy && inputs.execute) || (inputs.recover_from_run != '' && (inputs.discover_log_policy || inputs.execute))
         run: exit 1
       - name: Read only the prior exact iPad log shape
         if: inputs.discover_log_policy && !inputs.execute
@@ -50,6 +54,7 @@ jobs:
         if: ${{ !inputs.discover_log_policy }}
         env:
           EXECUTE: ${{ inputs.execute }}
+          RECOVER_FROM_RUN: ${{ inputs.recover_from_run }}
           DISCOVER_LOG_POLICY: 'false'
           PROOF_ID: ${{ inputs.proof_id }}
           ASC_NATIVE_POST_TEST_PROOF_CONFIG: ${{ secrets.ASC_NATIVE_POST_TEST_PROOF_CONFIG }}

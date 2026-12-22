@@ -208,6 +208,8 @@ class ProofTests(unittest.TestCase):
   workflow.assert_not_called();control.assert_not_called()
  def test_workflow_private_config_is_masked_in_public_actions_logs(self):
   p=Path(__file__).resolve().parents[3]/'.github/workflows/marketing-native-post-test-proof.yml';source=p.read_text()
+  self.assertIn('RECOVER_FROM_RUN: '+chr(36)+'{{ inputs.recover_from_run }}',source)
+  self.assertIn("inputs.recover_from_run != '' && (inputs.discover_log_policy || inputs.execute)",source)
   for name in ('ASC_NATIVE_POST_TEST_DISCOVERY_CONFIG','ASC_NATIVE_POST_TEST_PROOF_CONFIG'):
    self.assertIn('${{ secrets.'+name+' }}',source)
    self.assertNotIn('${{ vars.'+name+' }}',source)
@@ -272,6 +274,18 @@ class ProofTests(unittest.TestCase):
   with patch('apple_native_proof.verify_remote_head'),patch('apple_native_proof.workflow_snapshot',return_value=REF),patch('apple_native_proof.wait_post',side_effect=ValueError('no lease')):
    with self.assertRaisesRegex(ValueError,'no lease'):run_proof(t,c,CONFIG,RID,'123',True)
   self.assertNotIn(proof_path(RID,'result'),t.objects)
+ def test_existing_proof_recovery_never_prepares_or_posts_or_issues_lease(self):
+  t=Memory();c=Mock();marker={'schemaVersion':1,'proofId':RID,'githubRunId':'123','configSha256':hashv(CONFIG)}
+  run={'row':ROW,'sourceRefId':REF,'runId':RUN};ready={**run,'actionId':REF,'buildNumber':191}
+  t.objects[proof_path(RID,'claim')]=canonical(marker);t.objects[proof_path(RID,'started')]=canonical({'claim':marker,'run':run})
+  with patch('apple_native_proof.prepare_run') as prepare,patch('apple_native_proof.wait_post') as wait,patch('apple_native_proof.verify_post_run',return_value=ready) as verify,patch('apple_native_proof.finish_proof',return_value={'status':'verified-native-proof'}) as finish:
+   self.assertEqual(recover_proof(t,c,CONFIG,RID,'123'),{'status':'verified-native-proof'})
+   prepare.assert_not_called();wait.assert_not_called();c.req.assert_not_called()
+   self.assertIsInstance(verify.call_args.args[0],ReadOnlyProofClient)
+   self.assertEqual(finish.call_args.args[4:6],('123',ready))
+   with self.assertRaises(ValueError):recover_proof(t,c,CONFIG,RID,'124')
+  with self.assertRaises(ValueError):ReadOnlyProofClient(c).req('POST','/v1/ciBuildRuns',{})
+  c.req.assert_not_called()
  def test_verified_five_native_pngs_finish_proof_only_and_tampering_fails(self):
   from apple_post_test import receipt_fields
   from PIL import Image

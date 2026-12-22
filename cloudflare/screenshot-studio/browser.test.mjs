@@ -51,7 +51,7 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  await page.route('**/api/batches/iwatch',async route=>{await knownGate;try{await route.continue()}finally{doneKnown()}});
  await page.getByRole('link',{name:'iWatch',exact:true}).click();await page.waitForURL(rootUrl+'/iwatch');
  await page.locator('#batches[aria-busy=true]>.card').first().waitFor();
- assert.equal(await page.locator('#loadingState').textContent(),'');assert.equal(await page.locator('#loadingState').evaluate(e=>getComputedStyle(e).display),'none');
+ assert.equal(await page.getByText('Loading batches…',{exact:true}).count(),0);
  const topDuring=(await page.locator('#batches>.card').first().boundingBox()).y;
  releaseKnown();await knownDone;await page.unroute('**/api/batches/iwatch');
  await page.locator('#batches[aria-busy=false]').waitFor();await page.locator('article.card figure img').evaluateAll(imgs=>Promise.all(imgs.map(i=>i.decode())));
@@ -70,7 +70,7 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  const allIw=page.locator('article.card[data-app=iwatch]').first();assert.equal(await allIw.getByRole('button',{name:'Approve Batch'}).count(),1);
  assert.equal(await allIw.getByRole('button',{name:'Publish Website'}).count(),0);
  assert.equal(await allIw.getByRole('button',{name:'Stage App Store'}).count(),0);
- assert.equal(await allIw.locator('.downloads .download').count(),4);assert.deepEqual(await allIw.locator('.downloads .download').allTextContents(),['iPhone 18 Pro','iPhone Duo','iPad Pro','Website Exports']);const downloadGroup=allIw.getByRole('group',{name:'Downloads'});assert.equal(await downloadGroup.getByRole('link').count(),4);assert.equal(await downloadGroup.getByText('Downloads',{exact:true}).count(),0);assert.equal(await downloadGroup.locator('svg.download-glyph').getAttribute('aria-hidden'),'true');assert.equal(await downloadGroup.locator('.download-separator').count(),3);assert.ok(await downloadGroup.locator('.download-separator').evaluateAll(els=>els.every(e=>e.getAttribute('aria-hidden')==='true'&&getComputedStyle(e).display!=='none')));assert.ok(await downloadGroup.getByRole('link').evaluateAll(links=>links.every(a=>a.getAttribute('href').startsWith('/api/assets/iwatch/'))));
+ assert.equal(await allIw.locator('.downloads .download').count(),4);assert.deepEqual(await allIw.locator('.downloads .download').allTextContents(),['iPhone 18 Pro','iPhone Duo','iPad Pro','Website Exports']);const downloadGroup=allIw.getByRole('group',{name:'Downloads'});assert.equal(await downloadGroup.getByRole('link').count(),4);assert.equal(await downloadGroup.getByText('Downloads',{exact:true}).count(),0);assert.equal(await downloadGroup.locator('svg.download-glyph').getAttribute('aria-hidden'),'true');assert.equal(await downloadGroup.locator('.download-separator').count(),3);assert.ok(await downloadGroup.locator('.download-separator').evaluateAll(els=>els.every(e=>e.getAttribute('aria-hidden')==='true'&&getComputedStyle(e).display!=='none'&&e.getBoundingClientRect().width===4&&e.getBoundingClientRect().height===4)));assert.ok(await downloadGroup.getByRole('link').evaluateAll(links=>links.every(a=>a.getAttribute('href').startsWith('/api/assets/iwatch/'))));
  const downloadBox=await allIw.locator('.downloads').boundingBox(),controlsBox=await allIw.locator('.delivery-controls').boundingBox(),cardBox=await allIw.boundingBox();
  assert.ok(controlsBox.x>downloadBox.x);assert.ok(Math.abs(cardBox.x+cardBox.width-controlsBox.x-controlsBox.width-24)<=2);assert.ok(Math.abs(controlsBox.y-downloadBox.y)<28);
  const expectedId=await allIw.getAttribute('data-batch-id');const approvalPosts=[];
@@ -104,9 +104,21 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  await page.keyboard.press('Escape');assert.equal(await more.getAttribute('aria-expanded'),'false');
  assert.equal(await more.evaluate(e=>document.activeElement===e),true);
  const requestsBefore=[...map.keys()].filter(k=>k.startsWith('studio/requests/')).length;
+ assert.equal(await page.locator('#batchCount').evaluate(e=>getComputedStyle(e).position),'absolute');
+ assert.equal(await page.locator('#batchCount').getAttribute('aria-live'),'polite');
+ let releaseWorkflow,finishWorkflow;const workflowGate=new Promise(r=>{releaseWorkflow=r}),workflowDone=new Promise(r=>{finishWorkflow=r});
+ await page.route('**/api/requests',async route=>{if(route.request().method()!=='GET')return route.continue();await workflowGate;try{await route.continue()}finally{finishWorkflow()}});
  await more.click();await page.getByRole('button',{name:'Workflow Status',exact:true}).click();
  const workflows=page.getByRole('dialog',{name:'Workflow Status',exact:true});
  await workflows.waitFor();await workflows.getByRole('heading',{name:'iWatch'}).waitFor();
+ assert.equal(await page.locator('#workflowMessage').textContent(),'');
+ assert.equal(await workflows.getByText('Loading workflow status…',{exact:true}).count(),0);
+ const workflowBefore=await workflows.boundingBox();
+ const rowBefore=await workflows.locator('.job').first().boundingBox();
+ releaseWorkflow();await workflowDone;await page.unroute('**/api/requests');
+ await workflows.locator('#requests[aria-busy=false]').waitFor();
+ for(const key of ['x','y','width','height']){assert.ok(Math.abs((await workflows.boundingBox())[key]-workflowBefore[key])<=1,'cached dialog geometry '+key);assert.ok(Math.abs((await workflows.locator('.job').first().boundingBox())[key]-rowBefore[key])<=1,'cached row geometry '+key)}
+
  assert.equal(await workflows.getByRole('heading',{name:'Renfo'}).count(),1);
  assert.equal(await workflows.getByText('Capturing',{exact:true}).count(),1);
  assert.equal(await workflows.getByText('Batch Created',{exact:true}).count(),1);
@@ -117,6 +129,25 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  assert.equal([...map.keys()].filter(k=>k.startsWith('studio/requests/')).length,requestsBefore);
  if(process.env.STUDIO_VISUAL_OUTPUT){await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/workflow-desktop.png'});await page.setViewportSize({width:390,height:844});await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/workflow-mobile.png'});await page.setViewportSize({width:1280,height:800});}
  await page.keyboard.press('Escape');assert.equal(await workflows.isVisible(),false);assert.equal(await more.evaluate(e=>document.activeElement===e),true);
+ await page.route('**/api/requests',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Temporary workflow status error'})}));
+ await more.click();await page.getByRole('button',{name:'Workflow Status',exact:true}).click();
+ await workflows.getByRole('heading',{name:'Renfo'}).waitFor();await workflows.getByText(/Could not refresh workflow status/).waitFor();
+ assert.equal(await workflows.getByRole('heading',{name:'iWatch'}).count(),1);
+ await workflows.getByRole('button',{name:'Close'}).click();await page.unroute('**/api/requests');
+ // An older All response must not overwrite a reopened app-scoped dialog.
+ let staleRelease,staleFinish;const staleGate=new Promise(r=>{staleRelease=r}),staleDone=new Promise(r=>{staleFinish=r});let staleObserved=false;
+ await page.route('**/api/requests',async route=>{if(route.request().method()!=='GET')return route.continue();staleObserved=true;await staleGate;try{await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({requests:[{app:'renfo',action:'capture',requestedAt:'2026-12-22T09:00:00Z',status:'queued'}]})})}finally{staleFinish()}});
+ await more.click();await page.getByRole('button',{name:'Workflow Status',exact:true}).click();await workflows.getByRole('heading',{name:'Renfo'}).waitFor();
+ assert.equal(staleObserved,true);await workflows.getByRole('button',{name:'Close'}).click();
+ await page.getByRole('link',{name:'iWatch',exact:true}).click();await page.locator('#batches[aria-busy=false]').waitFor();
+ await more.click();await page.getByRole('button',{name:'Workflow Status',exact:true}).click();
+ await workflows.getByRole('heading',{name:'iWatch'}).waitFor();assert.equal(await workflows.getByRole('heading',{name:'Renfo'}).count(),0);
+ staleRelease();await staleDone;await page.unroute('**/api/requests');await workflows.locator('#requests[aria-busy=false]').waitFor();
+ assert.equal(await workflows.getByRole('heading',{name:'iWatch'}).count(),1);assert.equal(await workflows.getByRole('heading',{name:'Renfo'}).count(),0);
+ await workflows.getByRole('button',{name:'Close'}).click();
+ await page.getByRole('link',{name:'All',exact:true}).click();await page.locator('#batches[aria-busy=false]').waitFor();
+
+
  assert.equal(await page.locator('#apps').evaluate(e=>getComputedStyle(e).borderBottomWidth),'0px');
  await page.getByRole('button',{name:'New Batch',exact:true}).click();
  const picker=page.getByRole('dialog',{name:'New Batch'});
@@ -227,9 +258,14 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  assert.equal([...map.keys()].filter(k=>k.startsWith('studio/smoke/')).length,0);
  await workflows.getByRole('button',{name:'Close'}).click();
  if(process.env.STUDIO_VISUAL_OUTPUT){await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/light-mobile.png',fullPage:true});await page.emulateMedia({colorScheme:'dark'});await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/dark-mobile.png',fullPage:true});await page.setViewportSize({width:1280,height:800});await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/dark-desktop.png',fullPage:true});}
- const deep=await browser.newPage({viewport:{width:390,height:844}});let releaseFirst;const firstGate=new Promise(resolve=>{releaseFirst=resolve});await deep.route('**/api/batches/renfo',async route=>{await firstGate;return route.continue()});await deep.goto(rootUrl+'/renfo');await deep.locator('#loadingState').waitFor();assert.equal(await deep.locator('#loadingState').textContent(),'Loading batches…');releaseFirst();await deep.locator('#batches[aria-busy=false]').waitFor();assert.equal(await deep.locator('article.card .row h2').first().innerText(),'Renfo');assert.equal(await deep.getByRole('link',{name:'Renfo',exact:true}).getAttribute('aria-current'),'page');await deep.close();
- await page.route('**/api/batches/iwatch',route=>route.fulfill({status:401,contentType:'application/json',body:JSON.stringify({error:'Authentication required'})}));
- await page.getByRole('link',{name:'iWatch',exact:true}).click();await page.getByText('Your Studio session has expired.',{exact:true}).waitFor();
+ const deep=await browser.newPage({viewport:{width:390,height:844}});let releaseFirst;const firstGate=new Promise(resolve=>{releaseFirst=resolve});await deep.route('**/api/batches/renfo',async route=>{await firstGate;return route.continue()});await deep.goto(rootUrl+'/renfo');const skeleton=deep.locator('#batches>.card.batch-skeleton');await skeleton.waitFor();
+ assert.equal(await deep.getByText('Loading batches…',{exact:true}).count(),1);assert.equal(await deep.locator('#batches [role=status]').textContent(),'Loading batches…');assert.equal(await deep.locator('#batches [role=status]').evaluate(e=>getComputedStyle(e).position),'absolute');
+ assert.equal(await skeleton.locator('.row .app-title').count(),1);assert.equal(await skeleton.locator('.gallery figure').count(),2);assert.equal(await skeleton.locator('a,button,img').count(),0);assert.equal(await skeleton.locator('[aria-hidden=true]').count(),2);
+ assert.equal(await skeleton.locator('.gallery').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),1);
+ assert.ok(await skeleton.evaluate(e=>e.getBoundingClientRect().right<=innerWidth));await deep.setViewportSize({width:1280,height:800});assert.equal(await skeleton.locator('.gallery').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),2);await deep.setViewportSize({width:390,height:844});releaseFirst();await deep.locator('#batches[aria-busy=false]').waitFor();assert.equal(await deep.getByText('Loading batches…',{exact:true}).count(),0);assert.equal(await skeleton.count(),0);assert.equal(await deep.locator('article.card .row h2').first().innerText(),'Renfo');assert.equal(await deep.getByRole('link',{name:'Renfo',exact:true}).getAttribute('aria-current'),'page');await deep.close();
+ await page.route('**/api/requests',route=>route.request().method()==='GET'?route.fulfill({status:401,contentType:'application/json',body:JSON.stringify({error:'Authentication required'})}):route.continue());
+ await more.click();await page.getByRole('button',{name:'Workflow Status',exact:true}).click();await page.getByText('Your Studio session has expired.',{exact:true}).waitFor();
+ assert.equal(await workflows.isVisible(),false);assert.equal(await page.locator('#requests').textContent(),'');
  assert.equal(await page.locator('article.card').count(),0);assert.equal(await page.locator('img[src*="/api/assets/"]').count(),0);
  assert.equal(await page.getByRole('link',{name:'Sign In'}).count(),1);assert.deepEqual(errors,[]);
 

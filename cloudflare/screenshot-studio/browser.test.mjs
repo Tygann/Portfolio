@@ -101,7 +101,7 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  assert.equal(await more.getAttribute('aria-expanded'),'false');
  await more.click();assert.equal(await more.getAttribute('aria-expanded'),'true');
  assert.equal(await page.getByRole('button',{name:'Import Batch'}).count(),1);
- assert.equal(await page.getByRole('button',{name:'Workflow Status',exact:true}).count(),1);
+ assert.equal(await page.getByRole('button',{name:'Workflow Status',exact:true}).count(),1);assert.equal(await page.getByRole('button',{name:'Verify Connection',exact:true}).count(),0);
  for(const label of ['Import Batch','Workflow Status']){const row=page.getByRole('button',{name:label,exact:true}),icon=row.locator('svg.menu-icon');assert.equal(await icon.count(),1);assert.equal(await icon.getAttribute('aria-hidden'),'true');assert.equal(await icon.getAttribute('focusable'),'false');assert.equal((await icon.boundingBox()).width,18);assert.equal(await row.evaluate(e=>e.textContent.trim()),label)}
  if(process.env.STUDIO_VISUAL_OUTPUT){await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/more-menu-desktop.png'});await page.setViewportSize({width:390,height:844});await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/more-menu-mobile.png'});await page.setViewportSize({width:1280,height:800});}
  await page.keyboard.press('Escape');assert.equal(await more.getAttribute('aria-expanded'),'false');
@@ -113,14 +113,14 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  await page.route('**/api/requests',async route=>{if(route.request().method()!=='GET')return route.continue();await workflowGate;try{await route.continue()}finally{finishWorkflow()}});
  await more.click();await page.getByRole('button',{name:'Workflow Status',exact:true}).click();
  const workflows=page.getByRole('dialog',{name:'Workflow Status',exact:true});
- await workflows.waitFor();await workflows.getByRole('heading',{name:'iWatch'}).waitFor();
+ await workflows.waitFor();await workflows.getByRole('heading',{name:'iWatch'}).first().waitFor();
  assert.equal(await page.locator('#workflowMessage').textContent(),'');
  assert.equal(await workflows.getByText('Loading workflow status…',{exact:true}).count(),0);
  const workflowBefore=await workflows.boundingBox();
- const rowBefore=await workflows.locator('.job').first().boundingBox();
+ const rowBefore=await workflows.locator('.workflow-entry').first().boundingBox();
  releaseWorkflow();await workflowDone;await page.unroute('**/api/requests');
  await workflows.locator('#requests[aria-busy=false]').waitFor();
- for(const key of ['x','y','width','height']){assert.ok(Math.abs((await workflows.boundingBox())[key]-workflowBefore[key])<=1,'cached dialog geometry '+key);assert.ok(Math.abs((await workflows.locator('.job').first().boundingBox())[key]-rowBefore[key])<=1,'cached row geometry '+key)}
+ for(const key of ['x','y','width','height']){assert.ok(Math.abs((await workflows.boundingBox())[key]-workflowBefore[key])<=1,'cached dialog geometry '+key);assert.ok(Math.abs((await workflows.locator('.workflow-entry').first().boundingBox())[key]-rowBefore[key])<=1,'cached row geometry '+key)}
 
  assert.equal(await workflows.getByRole('heading',{name:'Renfo'}).count(),1);
  const workflowHeader=workflows.locator('.panel-header'),workflowBody=workflows.locator('.panel-body'),workflowClose=workflows.getByRole('button',{name:'Close Workflow Status'});
@@ -131,13 +131,16 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  assert.equal(await workflows.getByText('Capturing',{exact:true}).count(),1);
  assert.equal(await workflows.getByText('Batch Created',{exact:true}).count(),1);
  assert.equal(await workflows.getByText('Not Started',{exact:true}).count(),1);
- assert.equal(await workflows.locator('.workflow-group .workflow-entries').count(),2);
- assert.equal(await workflows.locator('.workflow-group .job .job-head').count(),3);
- assert.equal(await workflows.locator('.workflow-group .job .job-description').count(),3);
+ assert.equal(await workflows.locator('.workflow-group').count(),0);
+ assert.equal(await workflows.locator('.workflow-entry.card .row .app-title').count(),3);
+ assert.equal(await workflows.locator('.workflow-entry.card .row .batch-date time').count(),3);
+ assert.equal(await workflows.locator('.workflow-entry.card .job-description').count(),3);
+ assert.deepEqual(await workflows.locator('.workflow-entry .row h3').allTextContents(),['Renfo','iWatch','iWatch']);assert.ok(await workflows.locator('.workflow-entry .batch-date').evaluateAll(els=>els.every(e=>e.textContent.startsWith('New Batch · '))));
+ assert.equal(await workflows.locator('.workflow-entry .row img').first().getAttribute('src'),'/icons/renfo.png');assert.equal(await workflows.locator('.workflow-entry .batch-date').first().evaluate(e=>getComputedStyle(e).fontSize),'12px');await page.setViewportSize({width:320,height:800});assert.ok(await workflows.locator('.panel-body').evaluate(e=>e.scrollWidth<=e.clientWidth));assert.ok(await workflows.locator('.workflow-entry .row').evaluateAll(els=>els.every(e=>e.scrollWidth<=e.clientWidth)));await page.setViewportSize({width:1280,height:800});
  assert.equal(await workflows.getByText('The workflow is running. Images appear once verified.',{exact:true}).count(),1);
  assert.equal(await workflows.getByText('A reviewable batch was created.',{exact:true}).count(),1);
- const runningJob=workflows.locator('.job').filter({has:page.getByText('Capturing',{exact:true})});assert.equal(await runningJob.getByRole('link',{name:'View Run'}).getAttribute('href'),'https://github.com/Tygann/Portfolio/actions/runs/9123');
- assert.equal(await runningJob.locator('.job-head .badge').count(),1);for(const job of await workflows.locator('.workflow-group .job').all()){const row=await job.boundingBox(),pill=await job.locator('.job-head .badge').boundingBox();assert.ok(Math.abs(row.x+row.width-pill.x-pill.width)<=1,'status pill aligns to trailing edge')}assert.equal(await runningJob.locator('.job-detail .download').count(),1);assert.equal(await runningJob.getByRole('button',{name:'Retry Run'}).count(),0);
+ const runningJob=workflows.locator('.workflow-entry').filter({has:page.getByText('Capturing',{exact:true})});assert.equal(await runningJob.getByRole('link',{name:'View Run'}).getAttribute('href'),'https://github.com/Tygann/Portfolio/actions/runs/9123');
+ assert.equal(await runningJob.locator('.row .badge').count(),1);for(const job of await workflows.locator('.workflow-entry .row').all()){const row=await job.boundingBox(),pill=await job.locator('.badge').boundingBox();assert.ok(Math.abs(row.x+row.width-pill.x-pill.width-16)<=1,'status pill aligns to trailing edge')}assert.equal(await runningJob.locator('.job-detail .download').count(),1);assert.equal(await runningJob.getByRole('button',{name:'Retry Run'}).count(),0);
 
  await assertBadge(workflows.getByText('Capturing',{exact:true}),'progress');await assertBadge(workflows.getByText('Batch Created',{exact:true}),'success');await assertBadge(workflows.getByText('Not Started',{exact:true}),'neutral');
  assert.equal(await workflows.getByRole('button',{name:'Verify Workflow'}).count(),0);
@@ -145,7 +148,7 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  assert.equal([...map.keys()].filter(k=>k.startsWith('studio/requests/')).length,requestsBefore);
  if(process.env.STUDIO_VISUAL_OUTPUT){await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/workflow-desktop.png'});await page.setViewportSize({width:390,height:844});await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/workflow-mobile.png'});await page.setViewportSize({width:1280,height:800});}
  await page.keyboard.press('Escape');assert.equal(await workflows.isVisible(),false);assert.equal(await more.evaluate(e=>document.activeElement===e),true);
- await more.click();await page.getByRole('button',{name:'Workflow Status',exact:true}).click();await workflows.getByRole('heading',{name:'iWatch'}).waitFor();
+ await more.click();await page.getByRole('button',{name:'Workflow Status',exact:true}).click();await workflows.getByRole('heading',{name:'iWatch'}).first().waitFor();
  await workflows.getByRole('heading',{name:'Workflow Status'}).click();assert.equal(await workflows.isVisible(),true);
  const bounds=await workflows.boundingBox();await page.mouse.move(bounds.x+20,bounds.y+20);await page.mouse.down();await page.mouse.move(4,4);await page.mouse.up();assert.equal(await workflows.isVisible(),true);
  await page.mouse.click(4,4);await workflows.waitFor({state:'hidden'});assert.equal(await more.evaluate(e=>document.activeElement===e),true);
@@ -153,7 +156,7 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  await page.route('**/api/requests',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Temporary workflow status error'})}));
  await more.click();await page.getByRole('button',{name:'Workflow Status',exact:true}).click();
  await workflows.getByRole('heading',{name:'Renfo'}).waitFor();await workflows.getByText(/Could not refresh workflow status/).waitFor();
- assert.equal(await workflows.getByRole('heading',{name:'iWatch'}).count(),1);
+ assert.equal(await workflows.getByRole('heading',{name:'iWatch'}).count(),2);
  await workflows.getByRole('button',{name:'Close Workflow Status'}).click();await page.unroute('**/api/requests');
  // An older All response must not overwrite a reopened app-scoped dialog.
  let staleRelease,staleFinish;const staleGate=new Promise(r=>{staleRelease=r}),staleDone=new Promise(r=>{staleFinish=r});let staleObserved=false;
@@ -162,9 +165,9 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  assert.equal(staleObserved,true);await workflows.getByRole('button',{name:'Close Workflow Status'}).click();
  await page.getByRole('link',{name:'iWatch',exact:true}).click();await page.locator('#batches[aria-busy=false]').waitFor();
  await more.click();await page.getByRole('button',{name:'Workflow Status',exact:true}).click();
- await workflows.getByRole('heading',{name:'iWatch'}).waitFor();assert.equal(await workflows.getByRole('heading',{name:'Renfo'}).count(),0);
+ await workflows.getByRole('heading',{name:'iWatch'}).first().waitFor();assert.equal(await workflows.getByRole('heading',{name:'Renfo'}).count(),0);
  staleRelease();await staleDone;await page.unroute('**/api/requests');await workflows.locator('#requests[aria-busy=false]').waitFor();
- assert.equal(await workflows.getByRole('heading',{name:'iWatch'}).count(),1);assert.equal(await workflows.getByRole('heading',{name:'Renfo'}).count(),0);
+ assert.equal(await workflows.getByRole('heading',{name:'iWatch'}).count(),2);assert.equal(await workflows.getByRole('heading',{name:'Renfo'}).count(),0);
  await workflows.getByRole('button',{name:'Close Workflow Status'}).click();
  await page.getByRole('link',{name:'All',exact:true}).click();await page.locator('#batches[aria-busy=false]').waitFor();
 
@@ -209,7 +212,7 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  assert.equal(await iwIncoming.locator('.incoming-description button').innerText(),'Details');
  assert.equal(await renIncoming.getByText('The workflow is running. Images appear once verified.',{exact:true}).count(),1);
  await iwIncoming.getByRole('button',{name:'Details for iWatch New Batch'}).click();
- await workflows.getByRole('heading',{name:'iWatch'}).waitFor();assert.equal(await workflows.getByRole('heading',{name:'Renfo'}).count(),0);await workflows.getByRole('button',{name:'Close Workflow Status'}).click();
+ await workflows.getByRole('heading',{name:'iWatch'}).first().waitFor();assert.equal(await workflows.getByRole('heading',{name:'Renfo'}).count(),0);await workflows.getByRole('button',{name:'Close Workflow Status'}).click();
  assert.equal(await page.locator('.incoming-batch').count(),2);
  assert.equal(await page.locator('figure figcaption').count(),completedCount*2);
  assert.deepEqual(await page.locator('figure figcaption').allTextContents(),Array.from({length:completedCount},()=>['App Store','Website']).flat());
@@ -226,7 +229,7 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  await page.getByRole('link',{name:'iWatch',exact:true}).click();
  await page.locator('.incoming-batch').waitFor();
  assert.ok(await page.locator('#batches>.card').first().evaluate(e=>e.classList.contains('incoming-batch')));
- await more.click();await page.getByRole('button',{name:'Workflow Status',exact:true}).click();await workflows.getByRole('heading',{name:'iWatch'}).waitFor();assert.equal(await workflows.getByRole('heading',{name:'Renfo'}).count(),0);await workflows.getByRole('button',{name:'Close Workflow Status'}).click();assert.equal(await more.evaluate(e=>document.activeElement===e),true);
+ await more.click();await page.getByRole('button',{name:'Workflow Status',exact:true}).click();await workflows.getByRole('heading',{name:'iWatch'}).first().waitFor();assert.equal(await workflows.getByRole('heading',{name:'Renfo'}).count(),0);await workflows.getByRole('button',{name:'Close Workflow Status'}).click();assert.equal(await more.evaluate(e=>document.activeElement===e),true);
  await page.getByRole('button',{name:'New Batch',exact:true}).click();
  assert.equal(await picker.getByRole('checkbox',{name:'iWatch'}).isChecked(),true);
  assert.equal(await picker.locator('input:checked').count(),1);
@@ -272,12 +275,17 @@ test('desktop and mobile: review before queueing a delivery',async()=>{
  await page.route(/\/api\/smoke(?:\/[^?]+)?$/,async route=>{if(route.request().method()==='POST'){smokePosts++;assert.deepEqual(route.request().postDataJSON(),{});return route.fulfill({status:202,contentType:'application/json',body:JSON.stringify({requestId:smokeId,status:'dispatched',runId:'99'})})}return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({dispatch:{requestId:smokeId,status:'dispatched',runId:'99'},result:{status:'verified'}})})});
  await page.reload();await page.getByRole('heading',{name:'Batches',exact:true}).waitFor();
  await more.click();await page.getByRole('button',{name:'Workflow Status',exact:true}).click();
- await workflows.getByRole('button',{name:'Verify Workflow'}).click();
- await workflows.getByText('Connection Check',{exact:true}).waitFor();
- assert.equal(smokePosts,1);assert.equal(await workflows.getByText('Verification 99',{exact:true}).count(),0);
- await workflows.getByRole('button',{name:'Refresh Verification'}).click();await workflows.getByText('Verified',{exact:true}).waitFor();await assertBadge(workflows.getByText('Verified',{exact:true}),'success');
+ assert.equal(await workflows.getByRole('button',{name:'Verify Workflow'}).count(),0);assert.equal(smokePosts,0);await workflows.getByRole('button',{name:'Close Workflow Status'}).click();
+ await more.click();const connectionMenu=page.getByRole('button',{name:'Verify Connection',exact:true});assert.equal(await connectionMenu.locator('svg.menu-icon').getAttribute('aria-hidden'),'true');await connectionMenu.click();
+ const connection=page.getByRole('dialog',{name:'Verify Connection',exact:true});await connection.waitFor();assert.equal(smokePosts,0);assert.equal(await connection.getByText(/without creating images or publishing anything/).count(),1);assert.equal(await connection.locator('.panel-header').count(),1);assert.equal(await workflows.isVisible(),false);
+ if(process.env.STUDIO_VISUAL_OUTPUT){await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/verify-connection.png'});}
+ await page.mouse.click(4,4);await connection.waitFor({state:'hidden'});assert.equal(await more.evaluate(e=>document.activeElement===e),true);
+ await more.click();await connectionMenu.click();await connection.getByRole('button',{name:'Verify Workflow'}).click();
+ await connection.getByText('Connection Check',{exact:true}).waitFor();
+ assert.equal(smokePosts,1);assert.equal(await connection.getByText('Verification 99',{exact:true}).count(),0);
+ await connection.getByRole('button',{name:'Refresh Verification'}).click();await connection.getByText('Verified',{exact:true}).waitFor();await assertBadge(connection.getByText('Verified',{exact:true}),'success');
  assert.equal([...map.keys()].filter(k=>k.startsWith('studio/smoke/')).length,0);
- await workflows.getByRole('button',{name:'Close Workflow Status'}).click();
+ await connection.getByRole('button',{name:'Close Verify Connection'}).click();assert.equal(await more.evaluate(e=>document.activeElement===e),true);
  if(process.env.STUDIO_VISUAL_OUTPUT){await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/light-mobile.png',fullPage:true});await page.emulateMedia({colorScheme:'dark'});await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/dark-mobile.png',fullPage:true});await page.setViewportSize({width:1280,height:800});await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/dark-desktop.png',fullPage:true});}
  const deep=await browser.newPage({viewport:{width:390,height:844}});let releaseFirst;const firstGate=new Promise(resolve=>{releaseFirst=resolve});await deep.route('**/api/batches/renfo',async route=>{await firstGate;return route.continue()});await deep.goto(rootUrl+'/renfo');const skeleton=deep.locator('#batches>.card.batch-skeleton');await skeleton.waitFor();
  assert.equal(await deep.getByText('Loading batches…',{exact:true}).count(),1);assert.equal(await deep.locator('#batches [role=status]').textContent(),'Loading batches…');assert.equal(await deep.locator('#batches [role=status]').evaluate(e=>getComputedStyle(e).position),'absolute');

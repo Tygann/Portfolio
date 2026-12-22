@@ -1,6 +1,7 @@
+import { resolveOwnerProfile,resolveOwnerAvatar } from './account.mjs';
 import { page, client, styles } from './ui.mjs';
 import { resolveStudioIcon } from './icon-proxy.mjs';
-import { authRoute,authenticated,signInResponse,studioMark } from './auth.mjs';
+import { authRoute,authenticatedSession,signInResponse,studioMark } from './auth.mjs';
 import { importRoute } from './import.mjs';
 import { actionEnabled,dispatchConfigured,dispatchRequest,runStatusReader,reconcileStatus,retryUnclaimed,recordedRetry } from './dispatch.mjs';
 const APPS=['iwatch','homestead','renfo'], HEX=/^[0-9a-f]{64}$/;
@@ -66,7 +67,8 @@ async function requestAction(req,env,ctx) {
 export default {async fetch(request,env,ctx){
   try{const url=new URL(request.url);if(url.protocol==='http:'&&url.host===env.STUDIO_HOST){if(!['GET','HEAD'].includes(request.method))return fail('HTTPS required',400);url.protocol='https:';return new Response(null,{status:308,headers:{...headers,location:url.href}});}const auth=await authRoute(request,env);if(auth)return auth;
   const path=new URL(request.url).pathname,b=env.STUDIO_BUCKET;
-  if(!await authenticated(request,env)){if(request.method==='GET'&&(path==='/'||APPS.some(a=>path==='/'+a)))return signInResponse(request,env);return fail('Authentication required',401);}
+  const session=await authenticatedSession(request,env);
+  if(!session){if(request.method==='GET'&&(path==='/'||APPS.some(a=>path==='/'+a)))return signInResponse(request,env);return fail('Authentication required',401);}
   const importing=await importRoute(request,env);if(importing)return importing;
   if(request.method==='POST'&&path==='/api/requests')return requestAction(request,env,ctx);
   if(request.method==='POST'&&path==='/api/retry'){
@@ -95,6 +97,8 @@ export default {async fetch(request,env,ctx){
   if(path==='/'||APPS.some(a=>path==='/'+a))return reply(page.replace('<!-- studio-diagnostic -->',smokeReady(env)?smokeControl:'').replace('data-capture-ready="false"','data-capture-ready="'+(env.STUDIO_DISPATCH_ENABLED==='true'&&dispatchConfigured(env)&&actionEnabled(env,'capture'))+'"').replace('data-website-ready="false"','data-website-ready="'+(env.STUDIO_DISPATCH_ENABLED==='true'&&dispatchConfigured(env)&&actionEnabled(env,'website'))+'"').replace('data-appstore-ready="false"','data-appstore-ready="'+(env.STUDIO_DISPATCH_ENABLED==='true'&&dispatchConfigured(env)&&actionEnabled(env,'appstore'))+'"'),200,'text/html; charset=utf-8');
   if(path==='/client.js')return reply(client,200,'text/javascript; charset=utf-8');
   if(path==='/style.css')return reply(styles,200,'text/css; charset=utf-8');
+  if(path==='/api/account')return reply(await resolveOwnerProfile(session.sub,session.profile));
+  if(path==='/api/account/avatar'){const avatar=await resolveOwnerAvatar(session.sub);return reply(avatar.bytes,200,avatar.type);}
   // Generic Studio mark; served only after the existing owner-session check.
   if(path==='/favicon.svg')return reply(studioMark,200,'image/svg+xml; charset=utf-8');
 

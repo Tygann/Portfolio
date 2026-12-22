@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {authRoute,authenticated,issueSession} from './auth.mjs';
+import {authRoute,authenticated,authenticatedSession,issueSession} from './auth.mjs';
 const origin='https://screenshots.tylerkeegan.com';
 const env={STUDIO_HOST:'screenshots.tylerkeegan.com',GITHUB_CLIENT_ID:'test-id',GITHUB_CLIENT_SECRET:'secret-not-real',STUDIO_SESSION_KEY:'a'.repeat(64),GITHUB_OWNER_ID:'125503851'};
 const req=(path,opts={})=>new Request(origin+path,opts);
@@ -20,8 +20,8 @@ test('callback rejects CSRF and wrong owner, rejects granted extra scopes',async
 });
 test('owner callback creates an expiring tamper-proof session, without token storage',async()=>{
  const a=await authRoute(req('/login'),env);const u=new URL(a.headers.get('location'));const state=u.searchParams.get('state'),calls=[];
- const r=await authRoute(req('/oauth/callback?code=code&state='+state,{headers:{cookie:cookie(a)}}),env,async(url,opts)=>{calls.push([url,opts]);return new Response(JSON.stringify(url.includes('access_token')?{access_token:'hosted-token',scope:'',token_type:'bearer'}:{id:125503851}))});
- assert.equal(r.status,302);const session=r.headers.getSetCookie().find(c=>c.startsWith('__Host-studio_session=')).split(';')[0];assert.ok(!session.includes('hosted-token'));assert.equal(await authenticated(req('/',{headers:{cookie:session}}),env),true);
+ const r=await authRoute(req('/oauth/callback?code=code&state='+state,{headers:{cookie:cookie(a)}}),env,async(url,opts)=>{calls.push([url,opts]);return new Response(JSON.stringify(url.includes('access_token')?{access_token:'hosted-token',scope:'',token_type:'bearer'}:{id:125503851,name:'Verified Owner',login:'verified-owner',avatar_url:'https://evil.test/secret',email:'private@example.test'}))});
+ assert.equal(r.status,302);const session=r.headers.getSetCookie().find(c=>c.startsWith('__Host-studio_session=')).split(';')[0];assert.ok(!session.includes('hosted-token'));assert.equal(await authenticated(req('/',{headers:{cookie:session}}),env),true);const verified=await authenticatedSession(req('/',{headers:{cookie:session}}),env);assert.deepEqual(verified.profile,{name:'Verified Owner',login:'verified-owner'});assert.doesNotMatch(JSON.stringify(verified),/hosted-token|evil\.test|private@example/);
  assert.equal(await authenticated(req('/',{headers:{cookie:session+'x'}}),env),false);
  assert.equal(await authenticated(req('/',{headers:{cookie:session}}),{...env,STUDIO_SESSION_KEY:'b'.repeat(64)}),false);
  assert.equal(await authenticated(req('/',{headers:{cookie:session}}),{...env,GITHUB_OWNER_ID:'12'}),false);

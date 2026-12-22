@@ -1,3 +1,4 @@
+import { ownerProfile } from './account.mjs';
 // GitHub owner login and restricted installation dispatch share one App.
 // OAuth bearer/refresh tokens are discarded; cookies remain signed, short-lived,
 // and bound to this host and the verified numeric account ID.
@@ -25,15 +26,17 @@ async function verify(value,env,kind,maxAge,now=Date.now()){
   const x=JSON.parse(td.decode(un64(p)));if(x.kind!==kind||x.host!==env.STUDIO_HOST||!Number.isSafeInteger(x.iat)||!Number.isSafeInteger(x.exp)||x.exp-x.iat!==maxAge||x.iat>now||x.exp<=now)return null;return x;
  }catch{return null;}
 }
-export async function issueSession(env,now=Date.now(),provider=authProvider(env)){
+export async function issueSession(env,now=Date.now(),provider=authProvider(env),user=null){
  if(!ready(env,provider))throw Error('Authentication is not configured');
- return cookie(SESSION,await sign({kind:'session',host:env.STUDIO_HOST,sub:String(env.GITHUB_OWNER_ID),provider,iat:now,exp:now+EIGHT_HOURS,nonce:random()},env),EIGHT_HOURS/1000);
+ const profile=ownerProfile(user,String(env.GITHUB_OWNER_ID));
+ return cookie(SESSION,await sign({kind:'session',host:env.STUDIO_HOST,sub:String(env.GITHUB_OWNER_ID),provider,iat:now,exp:now+EIGHT_HOURS,nonce:random(),...(profile?{profile}:{})},env),EIGHT_HOURS/1000);
 }
-export async function authenticated(req,env){
- if(!onHost(req,env))return false;
+export async function authenticatedSession(req,env){
+ if(!onHost(req,env))return null;
  const session=await verify(getCookie(req,SESSION),env,'session',EIGHT_HOURS);
- return session?.sub===String(env.GITHUB_OWNER_ID)&&(authProvider(env)!=='app'||session.provider==='app');
+ return session?.sub===String(env.GITHUB_OWNER_ID)&&(authProvider(env)!=='app'||session.provider==='app')?session:null;
 }
+export async function authenticated(req,env){return !!await authenticatedSession(req,env)}
 // One static Studio symbol, shared by the authenticated favicon and inline on login.
 // Login's existing restrictive CSP and all private asset gates remain unchanged.
 export const studioMark='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#345F91"/><path d="M7 12V8a1 1 0 0 1 1-1h4M20 7h4a1 1 0 0 1 1 1v4M25 20v4a1 1 0 0 1-1 1h-4M12 25H8a1 1 0 0 1-1-1v-4" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="16" r="5" fill="none" stroke="#fff" stroke-width="2.5"/></svg>';
@@ -85,7 +88,7 @@ export async function authRoute(req,env,fetcher=fetch){
    const repos=await access.json();if(repos.total_count!==1||!Array.isArray(repos.repositories)||repos.repositories.length!==1||repos.repositories[0].full_name!=='Tygann/Portfolio')return error('GitHub installation scope did not match Portfolio');
   }
   // User and refresh tokens are deliberately not stored, returned, logged, or used again.
-  return redirect('/',cookie(STATE,'',0),await issueSession(env,Date.now(),provider));
+  return redirect('/',cookie(STATE,'',0),await issueSession(env,Date.now(),provider,user));
  }catch{return error('GitHub login is temporarily unavailable',503);}
 }
 export function signInResponse(req,env){

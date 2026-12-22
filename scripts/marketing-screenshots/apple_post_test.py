@@ -48,7 +48,7 @@ def identity(record,run):
         require(HEX.fullmatch(r["fixtureSha256"]),"invalid pinned fixture")
         fields["fixtureSha256"]=r["fixtureSha256"]
     if "macOSBuild" in record:
-        require(record["macOSBuild"]=="26C62" and record["app"]=="iwatch" and r["role"]=="ipad" and r["appearance"]=="dark"
+        require(isinstance(record["macOSBuild"],str) and re.fullmatch(r"[0-9]{2}[A-Z][0-9]{2,4}",record["macOSBuild"]) and record["app"]=="iwatch" and r["role"]=="ipad" and r["appearance"]=="dark"
                 and record.get("proofWorkflowId")==r["workflowId"] and record.get("proofProductId")==r["productId"],
                 "host build receipt field allowed only for one iWatch iPad proof")
         fields["macOSBuild"]=record["macOSBuild"]

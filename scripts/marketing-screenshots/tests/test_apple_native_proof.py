@@ -9,9 +9,13 @@ RID='11111111-1111-4111-8111-111111111111'
 RUN='22222222-2222-4222-8222-222222222222'
 REF='33333333-3333-4333-8333-333333333333'
 ROW={'role':'ipad','appearance':'dark','workflowId':WORKFLOW,'productId':PRODUCT,'branch':BRANCH,'scheme':SCHEME,'sha':PROOF_SOURCE,'workflowFingerprint':'b'*64}
-OBSERVATION={'workflowId':WORKFLOW,'productId':PRODUCT,'uiModifiedMinuteUTC':'2025-02-03T04:05Z','name':PROOF_MACOS_NAME,'build':PROOF_MACOS_BUILD}
+OBSERVATION={'workflowId':WORKFLOW,'productId':PRODUCT,'uiModifiedMinuteUTC':'2025-02-03T04:05Z','name':PROOF_MACOS_NAME,'build':PROOF_MACOS_BUILD,'selection':'Latest Release'}
 ATTESTATION={**OBSERVATION,'apiLastModifiedDate':'2025-02-03T04:05:00Z','apiLinkage':None}
 CONFIG={'schemaVersion':1,'macOSObservation':OBSERVATION,'macOSLinkageNull':True,'row':ROW,'artifactHosts':['cvws.icloud-content.com'],'postTestApps':['iwatch'],'postTestLogPolicy':{'fileNameTemplate':'{product} Build {build} Logs for {scheme} test-without-building on {device}.zip','format':'zip','members':['{product} Build {build} Logs for {scheme} test-without-building on {device}/ci_post_xcodebuild.log']}}
+def stable_catalog():
+ return [{'type':'ciMacOsVersions','id':'release-host','attributes':{'name':PROOF_MACOS_NAME,'version':PROOF_MACOS_BUILD}},
+         {'type':'ciMacOsVersions','id':'old-host','attributes':{'name':'macOS Golden Gate 27.2.1','version':'26B131'}},
+         {'type':'ciMacOsVersions','id':'beta-host','attributes':{'name':'macOS Golden Gate 27.4 beta','version':'26D5036g'}}]
 class Memory:
  def __init__(self): self.objects={};self.key='a'*32;self.secret='b'*64
  def read(self,path,limit,optional=False):
@@ -23,16 +27,26 @@ class Memory:
  def exact(self,path,data):
   if not self.create(path,data):assert self.objects[path]==data
 class ProofTests(unittest.TestCase):
+ def test_stable_catalog_rejects_withdrawn_beta_and_changed_release(self):
+  c=Mock();c.list.return_value=stable_catalog()
+  self.assertEqual(verify_latest_stable_host(c,OBSERVATION),PROOF_MACOS_BUILD)
+  c.list.assert_called_once_with(PROOF_MACOS_CATALOG)
+  for rows in ([],stable_catalog()[1:],stable_catalog()+[{'type':'ciMacOsVersions','id':'new','attributes':{'name':'macOS Golden Gate 27.4','version':'26D98'}}]):
+   c.list.return_value=rows
+   with self.assertRaises(ValueError):verify_latest_stable_host(c,OBSERVATION)
+  for observation in (dict(OBSERVATION,selection='Latest Beta or Release'),dict(OBSERVATION,build='26D5036g'),dict(OBSERVATION,name='macOS Golden Gate 27.4 beta')):
+   with self.assertRaises(ValueError):validate_ui_macos_observation(observation)
+
  def workflow_response(self):
   attrs={'name':'Marketing Matrix iPad (Private)','lastModifiedDate':'2025-02-03T04:05:00Z'}
   resources={
    'product':('ciProducts',PRODUCT,{'name':'iWatch'}),
    'repository':('scmRepositories',REF,{'ownerName':'Tygann','repositoryName':'iWatch'}),
    'xcodeVersion':('ciXcodeVersions',PINNED_XCODE[0],{'name':PINNED_XCODE[1],'version':PINNED_XCODE[2]}),
-   'macOsVersion':('ciMacOsVersions',RUN,{'name':'macOS Golden Gate 27.3','version':'26C62'})}
+   'macOsVersion':('ciMacOsVersions',RUN,{'name':'macOS Golden Gate 27.3.1','version':'26C91'})}
   return {'data':{'id':WORKFLOW,'type':'ciWorkflows','attributes':attrs,'relationships':{k:link(t,i) for k,(t,i,a) in resources.items()}},'included':[{'type':t,'id':i,'attributes':a} for t,i,a in resources.values()]}
  def test_discovery_fingerprint_prevalidates_and_emits_only_hash(self):
-  c=Mock();res=self.workflow_response();c.req.return_value=res
+  c=Mock();c.list.return_value=stable_catalog();res=self.workflow_response();c.req.return_value=res
   expected=hashv({'product':PRODUCT,'repository':REF,'attributes':res['data']['attributes'],'xcodeVersion':PINNED_XCODE[0],'macOsVersion':RUN})
   with patch('apple_native_proof.verify_remote_head') as head,patch('apple_native_proof.workflow_snapshot',return_value=REF) as validate:
    d=discover_workflow_fingerprint(c,OBSERVATION);self.assertEqual(d['workflowFingerprint'],expected);self.assertFalse(d['macOSLinkageNull']);self.assertEqual(set(d),{'workflowFingerprint','macOSLinkageNull'})
@@ -43,14 +57,14 @@ class ProofTests(unittest.TestCase):
  def test_proof_relationship_retry_is_exact_and_uses_authoritative_links_only(self):
   current=self.workflow_response();del current['data']['relationships']['macOsVersion']
   explicit=self.workflow_response()
-  c=Mock();c.req.side_effect=[current,explicit]
+  c=Mock();c.list.return_value=stable_catalog();c.req.side_effect=[current,explicit]
   normalized=ProofWorkflowClient(c).req('GET',PROOF_WORKFLOW_PATH)
   self.assertEqual(normalized,self.workflow_response())
   self.assertNotIn('macOsVersion',current['data']['relationships'])
   self.assertEqual([x.args[:2] for x in c.req.call_args_list],[('GET',PROOF_WORKFLOW_PATH),('GET',PROOF_WORKFLOW_EXPLICIT_PATH)])
  def test_proof_omitted_relation_can_use_unique_explicitly_included_resource(self):
   current=self.workflow_response();del current['data']['relationships']['macOsVersion'];del current['data']['relationships']['repository']
-  explicit=copy.deepcopy(current);c=Mock();c.req.side_effect=[current,explicit]
+  explicit=copy.deepcopy(current);c=Mock();c.list.return_value=stable_catalog();c.req.side_effect=[current,explicit]
   normalized=ProofWorkflowClient(c).req('GET',PROOF_WORKFLOW_PATH)
   self.assertEqual(normalized,self.workflow_response())
  def test_proof_relation_repair_rejects_changed_or_unverified_data(self):
@@ -71,40 +85,40 @@ class ProofTests(unittest.TestCase):
    if defect=='initial-null-conflict':
     current['data']['relationships']['macOsVersion']={'data':None};explicit['included'][-1]['attributes']['version']='other'
    if defect=='opaque-conflict':
-    current['data']['relationships']['macOsVersion']=link('ciMacOsVersions','26C62');current['included']=current['included'][:-1];explicit['included'][-1]['id']='26C63';explicit['data']['relationships']['macOsVersion']=link('ciMacOsVersions','26C63')
-   c=Mock();c.req.side_effect=[current,explicit]
+    current['data']['relationships']['macOsVersion']=link('ciMacOsVersions','26C91');current['included']=current['included'][:-1];explicit['included'][-1]['id']='26C92';explicit['data']['relationships']['macOsVersion']=link('ciMacOsVersions','26C92')
+   c=Mock();c.list.return_value=stable_catalog();c.req.side_effect=[current,explicit]
    with self.subTest(defect=defect),self.assertRaises(ValueError):ProofWorkflowClient(c).req('GET',PROOF_WORKFLOW_PATH)
    self.assertTrue(all(x.args[0]=='GET' for x in c.req.call_args_list))
  def test_macos_opaque_id_allowed_only_with_exact_authoritative_version(self):
-  for opaque in ('26C62','macOS27.3:26C62'):
+  for opaque in ('26C91','macOS27.3:26C91'):
    current=self.workflow_response()
    current['data']['relationships']['macOsVersion']=link('ciMacOsVersions',opaque)
    current['included'][-1]['id']=opaque
-   c=Mock();c.req.return_value=current
+   c=Mock();c.list.return_value=stable_catalog();c.req.return_value=current
    self.assertEqual(relation(ProofWorkflowClient(c).req('GET',PROOF_WORKFLOW_PATH)['data'],'macOsVersion'),opaque)
    c.req.assert_called_once_with('GET',PROOF_WORKFLOW_PATH)
-   current['included'][-1]['attributes']['version']='26C63'
+   current['included'][-1]['attributes']['version']='26C92'
    with self.assertRaises(ValueError):ProofWorkflowClient(c).req('GET',PROOF_WORKFLOW_PATH)
  def test_missing_or_unusable_macos_link_requeries_same_exact_workflow(self):
   for unavailable in ({'data':None},{'data':{}},{'data':{'type':'ciMacOsVersions'}},{'data':{'type':'ciMacOsVersions','id':0}},None):
    current=self.workflow_response();current['data']['relationships']['macOsVersion']=unavailable
    current['included']=current['included'][:-1]
    explicit=self.workflow_response();explicit['data']['relationships']['macOsVersion']={'data':None}
-   explicit['included'][-1]['id']='26C62'
-   c=Mock();c.req.side_effect=[current,explicit]
+   explicit['included'][-1]['id']='26C91'
+   c=Mock();c.list.return_value=stable_catalog();c.req.side_effect=[current,explicit]
    out=ProofWorkflowClient(c).req('GET',PROOF_WORKFLOW_PATH)
-   self.assertEqual(relation(out['data'],'macOsVersion'),'26C62')
+   self.assertEqual(relation(out['data'],'macOsVersion'),'26C91')
    self.assertEqual([x.args[:2] for x in c.req.call_args_list],[('GET',PROOF_WORKFLOW_PATH),('GET',PROOF_WORKFLOW_EXPLICIT_PATH)])
   current=self.workflow_response();current['included']=current['included'][:-1]
-  c=Mock();c.req.side_effect=[current,self.workflow_response()]
+  c=Mock();c.list.return_value=stable_catalog();c.req.side_effect=[current,self.workflow_response()]
   self.assertEqual(ProofWorkflowClient(c).req('GET',PROOF_WORKFLOW_PATH),self.workflow_response())
  def test_proof_adapter_leaves_regular_client_and_unrelated_reads_untouched(self):
-  c=Mock();c.req.return_value={'data':{'id':REF}}
+  c=Mock();c.list.return_value=stable_catalog();c.req.return_value={'data':{'id':REF}}
   self.assertEqual(ProofWorkflowClient(c).req('GET','/v1/ciBuildRuns/'+REF),{'data':{'id':REF}})
   c.req.assert_called_once_with('GET','/v1/ciBuildRuns/'+REF)
  def test_ui_attestation_is_exact_workflow_minute_and_immutable_api_timestamp(self):
   current=self.workflow_response();current['data']['relationships']['macOsVersion']={'data':None};current['included']=current['included'][:-1]
-  c=Mock();c.req.side_effect=[current,copy.deepcopy(current)]
+  c=Mock();c.list.return_value=stable_catalog();c.req.side_effect=[current,copy.deepcopy(current)]
   pc=ProofWorkflowClient(c,OBSERVATION)
   normalized=pc.req('GET',PROOF_WORKFLOW_PATH)
   self.assertIsNone(pc.fingerprint_macos(normalized['data']))
@@ -118,31 +132,32 @@ class ProofTests(unittest.TestCase):
    if change=='workflow':new['data']['id']=RUN
    if change=='product':new['data']['relationships']['product']=link('ciProducts',RUN)
    if change=='valid-link-conflict':new=self.workflow_response()
-   c=Mock();c.req.side_effect=[new,copy.deepcopy(new)]
+   c=Mock();c.list.return_value=stable_catalog();c.req.side_effect=[new,copy.deepcopy(new)]
    recheck=ProofWorkflowClient(c,OBSERVATION,expected_null=True);recheck.attestation=ATTESTATION
    with self.subTest(change=change),self.assertRaises(ValueError):recheck.req('GET',PROOF_WORKFLOW_PATH)
   missing=self.workflow_response();missing['data']['relationships']['macOsVersion']={'data':None};missing['included']=missing['included'][:-1]
-  c=Mock();c.req.side_effect=[missing,copy.deepcopy(missing)]
+  c=Mock();c.list.return_value=stable_catalog();c.req.side_effect=[missing,copy.deepcopy(missing)]
   with self.assertRaises(ValueError):ProofWorkflowClient(c).req('GET',PROOF_WORKFLOW_PATH)
  def test_protected_observation_and_fingerprint_bind_exact_timestamp_without_public_metadata(self):
   for date in ('2025-02-03T04:05:00Z','2025-02-03T04:05:01Z'):
    current=self.workflow_response();current['data']['attributes']['lastModifiedDate']=date
    current['data']['relationships']['macOsVersion']={'data':None};current['included']=current['included'][:-1]
-   c=Mock();c.req.side_effect=[current,copy.deepcopy(current)]
+   c=Mock();c.list.return_value=stable_catalog();c.req.side_effect=[current,copy.deepcopy(current)]
    with patch('apple_native_proof.verify_remote_head'),patch('apple_native_proof.workflow_snapshot',return_value=REF):
     result=discover_workflow_fingerprint(c,OBSERVATION)
    self.assertEqual(set(result),{'workflowFingerprint','macOSLinkageNull'})
    self.assertNotIn(date,str(result));self.assertNotIn(str(OBSERVATION),str(result))
    if date.endswith('00Z'):first=result['workflowFingerprint']
    else:self.assertNotEqual(first,result['workflowFingerprint'])
-  with self.assertRaises(ValueError):validate_config(dict(CONFIG,macOSLinkageNull=False))
+  self.assertEqual(validate_config(dict(CONFIG,macOSLinkageNull=False)),ROW)
+  with self.assertRaises(ValueError):validate_config(dict(CONFIG,macOSLinkageNull='false'))
  def test_proof_host_build_required_in_exact_authenticated_receipt(self):
   from apple_post_test import receipt_fields,check_receipt
   record={'requestId':RID,'app':'iwatch','macOSBuild':PROOF_MACOS_BUILD,'proofWorkflowId':WORKFLOW,'proofProductId':PRODUCT};run={'row':ROW,'runId':RUN,'actionId':REF,'buildNumber':190}
   received=receipt_fields(record,run,b'archive')
-  self.assertEqual(received['macOSBuild'],'26C62')
+  self.assertEqual(received['macOSBuild'],'26C91')
   self.assertEqual(check_receipt(received,record,run),received)
-  for value in ('26C63',None):
+  for value in ('26C92',None):
    altered=dict(received,macOSBuild=value)
    with self.assertRaises(ValueError):check_receipt(altered,record,run)
   invalid=dict(record,app='renfo')
@@ -163,7 +178,7 @@ class ProofTests(unittest.TestCase):
    self.assertEqual(safe_discovery_reason(exc),wanted)
    self.assertNotIn(private,safe_discovery_reason(exc))
  def test_discovery_runs_both_independent_read_only_checks_and_fails_closed(self):
-  c=Mock(); data={'runId':RUN,'sourceRefId':REF,'actionId':'44444444-4444-4444-8444-444444444444','artifactId':'55555555-5555-4555-8555-555555555555','uiMacOSObservation':OBSERVATION}
+  c=Mock();c.list.return_value=stable_catalog(); data={'runId':RUN,'sourceRefId':REF,'actionId':'44444444-4444-4444-8444-444444444444','artifactId':'55555555-5555-4555-8555-555555555555','uiMacOSObservation':OBSERVATION}
   s=io.StringIO()
   with patch('apple_native_proof.discover_workflow_fingerprint',side_effect=RuntimeError('Apple request failed: HTTP 403')) as workflow,patch('apple_native_proof.discover_prior_log',side_effect=ValueError('private body must not escape')) as control,redirect_stdout(s):
    with self.assertRaisesRegex(ValueError,'read-only discovery incomplete'):run_discovery(c,data)
@@ -207,7 +222,7 @@ class ProofTests(unittest.TestCase):
    c=copy.deepcopy(CONFIG);c['row'][key]=value
    with self.assertRaises(ValueError):validate_config(c)
  def test_exact_one_post_and_same_owner_resume(self):
-  t=Memory();c=Mock();c.req.return_value={'data':{'id':RUN,'attributes':{'sourceCommit':{'commitSha':ROW['sha']}}}}
+  t=Memory();c=Mock();c.list.return_value=stable_catalog();c.req.return_value={'data':{'id':RUN,'attributes':{'sourceCommit':{'commitSha':ROW['sha']}}}}
   with patch('apple_native_proof.verify_remote_head'),patch('apple_native_proof.workflow_snapshot',return_value=REF):
    started=prepare_run(t,c,CONFIG,RID,'123',True);self.assertEqual(started['runId'],RUN)
    self.assertEqual(prepare_run(t,c,CONFIG,RID,'123',True),started)
@@ -215,17 +230,20 @@ class ProofTests(unittest.TestCase):
   c.req.assert_called_once();self.assertEqual(c.req.call_args.args[:2],('POST','/v1/ciBuildRuns'))
   self.assertEqual(c.req.call_args.args[2]['data']['relationships']['workflow']['data']['id'],WORKFLOW)
  def test_preflight_no_post_or_objects(self):
-  t=Memory();c=Mock()
+  t=Memory();c=Mock();c.list.return_value=stable_catalog()
   with patch('apple_native_proof.verify_remote_head'),patch('apple_native_proof.workflow_snapshot',return_value=REF):self.assertIsNone(prepare_run(t,c,CONFIG,RID,'123',False))
   c.req.assert_not_called();self.assertFalse(t.objects)
+  c.list.return_value=stable_catalog()[1:]
+  with self.assertRaisesRegex(ValueError,'stable compatible macOS host changed'):prepare_run(t,c,CONFIG,RID,'123',True)
+  c.req.assert_not_called();self.assertFalse(t.objects)
  def test_ambiguous_claim_never_reposts(self):
-  t=Memory();c=Mock();c.req.side_effect=TimeoutError()
+  t=Memory();c=Mock();c.list.return_value=stable_catalog();c.req.side_effect=TimeoutError()
   with patch('apple_native_proof.verify_remote_head'),patch('apple_native_proof.workflow_snapshot',return_value=REF):
    with self.assertRaises(TimeoutError):prepare_run(t,c,CONFIG,RID,'123',True)
    with self.assertRaisesRegex(ValueError,'ambiguous'):prepare_run(t,c,CONFIG,RID,'123',True)
   self.assertEqual(c.req.call_count,1)
  def test_proof_cannot_reuse_an_existing_studio_request(self):
-  t=Memory();c=Mock();t.objects[f'/{BUCKET}/studio/requests/{RID}.json']=b'existing'
+  t=Memory();c=Mock();c.list.return_value=stable_catalog();t.objects[f'/{BUCKET}/studio/requests/{RID}.json']=b'existing'
   with self.assertRaises(ValueError):prepare_run(t,c,CONFIG,RID,'123',True)
   c.req.assert_not_called()
  def test_scoped_proof_write_and_existing_recovery_and_smoke_paths(self):
@@ -234,7 +252,7 @@ class ProofTests(unittest.TestCase):
    self.assertEqual(request(path,'a'*32,'b'*64,b'x').full_url,'https://'+HOST+path)
   with self.assertRaises(ValueError):proof_path(RID,'arbitrary')
  def test_no_final_result_without_verified_receipt(self):
-  t=Memory(); c=Mock();c.req.return_value={'data':{'id':RUN,'attributes':{}}}
+  t=Memory(); c=Mock();c.list.return_value=stable_catalog();c.req.return_value={'data':{'id':RUN,'attributes':{}}}
   with patch('apple_native_proof.verify_remote_head'),patch('apple_native_proof.workflow_snapshot',return_value=REF),patch('apple_native_proof.wait_post',side_effect=ValueError('no lease')):
    with self.assertRaisesRegex(ValueError,'no lease'):run_proof(t,c,CONFIG,RID,'123',True)
   self.assertNotIn(proof_path(RID,'result'),t.objects)
@@ -252,7 +270,7 @@ class ProofTests(unittest.TestCase):
    z.writestr('capture.json',canonical(manifest))
   body=archive.getvalue();receipt=receipt_fields(record,ready,body)
   for payload,success in ((body,True),(body[:-1]+b'X',False)):
-   t=Memory();c=Mock();c.req.return_value={'data':{'id':RUN,'attributes':{}}}
+   t=Memory();c=Mock();c.list.return_value=stable_catalog();c.req.return_value={'data':{'id':RUN,'attributes':{}}}
    path=native_path(RID,RUN);t.objects[path]=payload;t.objects[lease_path(RUN)]=canonical({'identity':identity(record,ready),'objectPath':path})
    with patch('apple_native_proof.verify_remote_head'),patch('apple_native_proof.workflow_snapshot',return_value=REF),patch('apple_native_proof.wait_post',return_value=[ready]),patch('apple_native_proof.authenticated_log_receipt',return_value=(receipt,logid)):
     if success:

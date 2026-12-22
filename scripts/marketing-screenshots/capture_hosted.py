@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import tempfile
 from datetime import datetime, timezone
-from urllib.request import build_opener
+from urllib.request import build_opener, Request
 from urllib.error import HTTPError
 from types import SimpleNamespace
 from review_batch import request, NoRedirect, BUCKET, upload_verified, localfile, MAX_BYTES
@@ -24,7 +24,7 @@ def sha(data):return hashlib.sha256(data).hexdigest()
 
 def capture_path(rid,rel):
     require(re.fullmatch(r"[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}",rid),"invalid capture request")
-    require(re.fullmatch(r"(?:started-[0-5]\.json|ready\.json|recovery\.json|native/manifest\.json|native/(?:iphone|duo-outer|duo-inner|ipad)/(?:capture\.json|(?:dark|light)/[a-z-]+\.png))",rel),"invalid capture journal path")
+    require(re.fullmatch(r"(?:started-[0-5]\.json|ready\.json|recovery\.json|recovery-after-[0-9]{1,30}\.json|native/manifest\.json|native/(?:iphone|duo-outer|duo-inner|ipad)/(?:capture\.json|(?:dark|light)/[a-z-]+\.png))",rel),"invalid capture journal path")
     return f"/{BUCKET}/studio/captures/{rid}/{rel}"
 
 class Transport:
@@ -97,19 +97,96 @@ def recovery_evidence(t,record,config,runid,original):
             "claimSha256":sha(claim_raw),"startedSha256":sha(started_raw),"readySha256":sha(ready_raw)}
     return marker,started,ready
 
-def recover(t,record,config,runid,original,client):
+def github_recovery_read(path):
+    require(re.fullmatch(r"/repos/Tygann/Portfolio/actions/runs/[0-9]{1,30}(?:/attempts/[0-9]{1,2}/jobs\?per_page=100)?",path),"unapproved GitHub recovery read")
+    token=os.environ.get("GH_TOKEN","")
+    require(bool(token),"GitHub Actions read token missing")
+    req=Request("https://api.github.com"+path,headers={"Authorization":"Bearer "+token,
+                "Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","User-Agent":"Screenshot-Studio"})
+    with build_opener(NoRedirect()).open(req,timeout=60) as resp:data=resp.read(2_000_001)
+    require(len(data)<=2_000_000,"GitHub recovery evidence exceeds bound")
+    return json.loads(data)
+
+def prove_import_never_started(prior,fetch=github_recovery_read):
+    require(re.fullmatch(r"[0-9]{1,30}",prior or ""),"invalid predecessor run id")
+    path=f"/repos/Tygann/Portfolio/actions/runs/{prior}"
+    run=fetch(path); attempts=run.get("run_attempt")
+    require(str(run.get("id"))==prior and run.get("name")=="Screenshot Studio" and
+            run.get("path")==".github/workflows/screenshot-studio.yml" and run.get("head_branch")=="main" and
+            run.get("repository",{}).get("full_name")=="Tygann/Portfolio" and run.get("event")=="workflow_dispatch" and
+            run.get("status")=="completed" and run.get("conclusion") in ("failure","cancelled") and
+            type(attempts) is int and 1<=attempts<=10,"predecessor is not a completed failed Screenshot Studio run")
+    evidence=[]
+    for n in range(1,attempts+1):
+        page=fetch(f"{path}/attempts/{n}/jobs?per_page=100");jobs=page.get("jobs")
+        require(isinstance(jobs,list) and len(jobs)==page.get("total_count") and len(jobs)<=100,"predecessor job evidence is incomplete")
+        def job(name):
+            found=[j for j in jobs if j.get("name")==name and str(j.get("run_id"))==prior]
+            require(len(found)==1 and found[0].get("status")=="completed","predecessor job identity mismatch")
+            return found[0]
+        require(job("intake").get("conclusion")=="success" and job("capture").get("conclusion")=="success" and
+                job("capture-render").get("conclusion")=="skipped","predecessor is not an import-only failure")
+        j=job("capture-import")
+        require({"runner_id","runner_name","steps"}<=set(j) and j.get("run_attempt")==n and j.get("conclusion")=="cancelled" and j.get("runner_id") in (None,0) and
+                j.get("runner_name") in (None,"") and j.get("steps")==[] and re.fullmatch(r"[0-9]{1,30}",str(j.get("id"))),
+                "predecessor import started or cannot prove it never started")
+        evidence.append({"attempt":n,"importJobId":str(j["id"])})
+    check=fetch(path)
+    require(all(check.get(k)==run.get(k) for k in ("id","status","conclusion","run_attempt","head_sha")),"predecessor changed during verification")
+    return {"runId":prior,"attempts":evidence}
+
+def verify_no_import_proof(proof,prior):
+    require(isinstance(proof,dict) and set(proof)=={"runId","attempts"} and proof.get("runId")==prior and
+            isinstance(proof.get("attempts"),list) and 1<=len(proof["attempts"])<=10,"invalid no-import proof")
+    require(all(isinstance(x,dict) and set(x)=={"attempt","importJobId"} and x["attempt"]==i and
+                isinstance(x["importJobId"],str) and re.fullmatch(r"[0-9]{1,30}",x["importJobId"])
+                for i,x in enumerate(proof["attempts"],1)),"invalid predecessor attempt proof")
+    require(len({x["importJobId"] for x in proof["attempts"]})==len(proof["attempts"]),"duplicate predecessor job proof")
+
+def recovery_chain(t,record,config,original):
+    rid=record["requestId"];raw=t.read(capture_path(rid,"recovery.json"),16384,optional=True)
+    if raw is None:return []
+    marker=json.loads(raw);base,_,_=recovery_evidence(t,record,config,marker.get("recoveryRunId"),original)
+    require(raw==canonical(base),"original recovery marker differs")
+    chain=[(marker,raw)];seen={original,marker["recoveryRunId"]}
+    for _ in range(8):
+        prior=marker["recoveryRunId"];child=t.read(capture_path(rid,f"recovery-after-{prior}.json"),16384,optional=True)
+        if child is None:return chain
+        new=json.loads(child);nextid=new.get("recoveryRunId")
+        require(re.fullmatch(r"[0-9]{1,30}",nextid or "") and nextid not in seen,"recovery succession cycle or invalid identity")
+        proof=new.get("noImportProof");verify_no_import_proof(proof,prior)
+        expected={**base,"recoveryRunId":nextid,"predecessorRunId":prior,"predecessorSha256":sha(raw),"noImportProof":proof}
+        require(child==canonical(expected),"recovery succession marker differs")
+        marker,raw=new,child;seen.add(nextid);chain.append((new,child))
+    raise ValueError("recovery succession limit exceeded")
+
+def recover(t,record,config,runid,original,client,after=""):
     marker,started,ready=recovery_evidence(t,record,config,runid,original)
     # Only authenticated GET operations; the original Apple runs must already
     # be successful and the exact action/artifact identity must still match.
     require([match_run(client,r) for r in started]==ready,"original Apple artifacts no longer match the ready journal")
-    path=capture_path(record["requestId"],"recovery.json")
-    if not t.create(path,canonical(marker)):
-        require(t.read(path,16384)==canonical(marker),"another recovery run owns capture")
+    rid=record["requestId"];chain=recovery_chain(t,record,config,original)
+    if after:
+        require(after!=runid and re.fullmatch(r"[0-9]{1,30}",after) and len(chain)>0 and len(chain)<8,"invalid recovery successor")
+        prior,raw=chain[-1]
+        if prior["recoveryRunId"]==runid:
+            require(prior.get("predecessorRunId")==after,"recovery successor predecessor differs")
+            require(prove_import_never_started(after)==prior["noImportProof"],"predecessor evidence changed after succession")
+        else:
+            require(prior["recoveryRunId"]==after,"another recovery succession already owns capture")
+            require(t.read(capture_path(rid,"native/manifest.json"),65536,optional=True) is None,"native import already exists")
+            proof=prove_import_never_started(after);verify_no_import_proof(proof,after)
+            successor={**marker,"predecessorRunId":after,"predecessorSha256":sha(raw),"noImportProof":proof}
+            require(t.create(capture_path(rid,f"recovery-after-{after}.json"),canonical(successor)),"another recovery successor owns capture")
+    elif chain:
+        require(len(chain)==1 and chain[0][1]==canonical(marker),"another recovery run owns capture")
+    else:
+        require(t.create(capture_path(rid,"recovery.json"),canonical(marker)),"another recovery run owns capture")
     print("Existing Apple matrix verified; no Apple capture started.")
 
-def recovery_owner(t,record,config,runid,original):
-    marker,_,_=recovery_evidence(t,record,config,runid,original)
-    require(t.read(capture_path(record["requestId"],"recovery.json"),16384,optional=True)==canonical(marker),
+def recovery_owner(t,record,config,runid,original,after=""):
+    chain=recovery_chain(t,record,config,original)
+    require(bool(chain) and chain[-1][0]["recoveryRunId"]==runid and chain[-1][0].get("predecessorRunId","")==after,
             "recovery marker missing or differs")
     return original
 
@@ -191,15 +268,16 @@ def main():
     os.umask(0o077)
     t,record,config,runid=context()
     mode=os.environ["CAPTURE_PHASE"];rid=record["requestId"];app=record["app"]
-    original=os.environ.get("RECOVER_FROM_RUN","")
+    original=os.environ.get("RECOVER_FROM_RUN","");after=os.environ.get("RECOVER_AFTER_RUN","")
+    require(not after or bool(original),"recovery successor requires original capture run")
     if original:
         require(os.environ.get("EXECUTE")=="true","explicit capture recovery required")
         if mode=="dispatch":
-            recover(t,record,config,runid,original,CloudClient(token_factory()));return
+            recover(t,record,config,runid,original,CloudClient(token_factory()),after);return
     if mode=="dispatch":
         dispatch(t,record,config,runid,os.environ.get("EXECUTE")=="true",CloudClient(token_factory()));return
     require(os.environ.get("EXECUTE")=="true","explicit authenticated capture request required")
-    owner=recovery_owner(t,record,config,runid,original) if original else runid
+    owner=recovery_owner(t,record,config,runid,original,after) if original else runid
     if not original:owner_claimed(t,record,runid)
     with tempfile.TemporaryDirectory(prefix="private-capture-",dir=os.environ.get("RUNNER_TEMP")) as td:
         ws=Path(td)

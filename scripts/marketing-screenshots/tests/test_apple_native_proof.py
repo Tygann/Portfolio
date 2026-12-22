@@ -1,4 +1,6 @@
 import copy,hashlib,io,json,tempfile,unittest,zipfile
+from contextlib import redirect_stdout
+from urllib.error import URLError
 from pathlib import Path
 from unittest.mock import Mock,patch
 from apple_native_proof import *
@@ -29,6 +31,34 @@ class ProofTests(unittest.TestCase):
    self.assertEqual(validate.call_args.args[2]['workflowFingerprint'],expected)
   res['data']['attributes']['name']='Default'
   with self.assertRaises(ValueError):discover_workflow_fingerprint(c)
+ def test_discovery_diagnostics_disclose_only_fixed_categories(self):
+  private='untrusted sensitive response body https://signed.example/token'
+  cases=[
+   (RuntimeError('Apple request failed: HTTP 403'),'Apple HTTP 403'),
+   (RuntimeError('Apple request failed: HTTP 429'),'Apple HTTP 429'),
+   (RuntimeError('Apple request failed: HTTP 403 '+private),'unexpected runtime error'),
+   (URLError(private),'network or TLS error'),
+   (TimeoutError(private),'network timeout'),
+   (json.JSONDecodeError(private,'',0),'invalid JSON response'),
+   (KeyError(private),'missing or incompatible response field'),
+   (ValueError('wrong Apple proof workflow'),'wrong Apple proof workflow'),
+   (ValueError(private),'unrecognized validation failure')]
+  for exc,wanted in cases:
+   self.assertEqual(safe_discovery_reason(exc),wanted)
+   self.assertNotIn(private,safe_discovery_reason(exc))
+ def test_discovery_runs_both_independent_read_only_checks_and_fails_closed(self):
+  c=Mock(); data={'runId':RUN,'sourceRefId':REF,'actionId':'44444444-4444-4444-8444-444444444444','artifactId':'55555555-5555-4555-8555-555555555555'}
+  s=io.StringIO()
+  with patch('apple_native_proof.discover_workflow_fingerprint',side_effect=RuntimeError('Apple request failed: HTTP 403')) as workflow,patch('apple_native_proof.discover_prior_log',side_effect=ValueError('private body must not escape')) as control,redirect_stdout(s):
+   with self.assertRaisesRegex(ValueError,'read-only discovery incomplete'):run_discovery(c,data)
+  workflow.assert_called_once_with(c);control.assert_called_once_with(c,data)
+  self.assertIn('workflow snapshot): Apple HTTP 403',s.getvalue());self.assertIn('prior action and log): unrecognized validation failure',s.getvalue())
+  self.assertNotIn('private body',s.getvalue());c.req.assert_not_called()
+  with patch('apple_native_proof.discover_workflow_fingerprint',return_value='a'*64),patch('apple_native_proof.discover_prior_log',return_value={'format':'zip'}):
+   self.assertEqual(run_discovery(c,data),{'workflowFingerprint':'a'*64,'logPolicy':{'format':'zip'}})
+  with patch('apple_native_proof.discover_workflow_fingerprint') as workflow,patch('apple_native_proof.discover_prior_log') as control:
+   with self.assertRaises(ValueError):run_discovery(c,{'private':'invalid'})
+  workflow.assert_not_called();control.assert_not_called()
  def test_workflow_private_config_is_masked_in_public_actions_logs(self):
   p=Path(__file__).resolve().parents[3]/'.github/workflows/marketing-native-post-test-proof.yml';source=p.read_text()
   for name in ('ASC_NATIVE_POST_TEST_DISCOVERY_CONFIG','ASC_NATIVE_POST_TEST_PROOF_CONFIG'):

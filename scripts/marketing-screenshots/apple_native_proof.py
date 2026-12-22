@@ -1,6 +1,7 @@
 """One manually approved iWatch iPad-only Apple-native transfer proof. No delivery."""
 import hashlib,io,json,os,re,tempfile,zipfile
 from pathlib import Path
+from urllib.error import URLError
 from PIL import Image
 from capture_hosted import Transport
 from review_batch import BUCKET
@@ -110,10 +111,64 @@ def validate_discovery_config(data):
     require(isinstance(data,dict) and set(data)=={"runId","sourceRefId","actionId","artifactId"} and all(isinstance(v,str) and UUID.fullmatch(v) for v in data.values()),"invalid private prior log identity")
     return data
 
+# Public Actions logs contain only fixed labels, never exception payloads, URLs,
+# private environment values, attributes, IDs or signed artifact URLs.
+_DISCOVERY_VALIDATION_REASONS=frozenset({
+    'wrong Apple proof workflow','workflow/product mismatch','wrong source repository',
+    'not dedicated manually triggered test-only workflow','unexpected workflow post-actions',
+    'workflow must allow only the exact manual branch','workflow does not select the verified Xcode version',
+    'missing verified Xcode version catalog','selected Xcode name or build has changed',
+    'expected exactly one action','not exact required iOS test-only scheme','expected one exact destination',
+    'test action destination mismatch','device is missing from pinned Xcode catalog',
+    'pinned runtime is unavailable for selected device','workflow changed since manual no-post-actions verification',
+    'source branch unavailable','invalid private prior log identity','prior Apple proof identity changed',
+    'prior authenticated log artifact missing','prior log artifact identity mismatch',
+    'invalid prior Apple log metadata','log template is not one exact occurrence per identity',
+    'unexpected log archive metadata','oversized prior log member','empty prior log archive',
+    'prior Apple log members do not match exact test action root','oversized direct prior log',
+    'Apple run identity mismatch','completed Apple run missing identity proof',
+    'Apple run does not match pinned request','Apple native run did not succeed',
+    'unexpected App Store build association','not required Apple test action',
+    'Apple native test action did not pass','invalid Apple build number','Apple action identity changed',
+    'Private artifact download failed',
+})
+
+def safe_discovery_reason(exc):
+    if isinstance(exc, RuntimeError):
+        # APIClient strips the real URL and response body before raising.
+        http=re.fullmatch(r'Apple request failed: HTTP ([1-5][0-9]{2})',str(exc))
+        if http:return 'Apple HTTP '+http.group(1)
+        if str(exc) in _DISCOVERY_VALIDATION_REASONS:return str(exc)
+        return 'unexpected runtime error'
+    if isinstance(exc, TimeoutError):return 'network timeout'
+    if isinstance(exc, URLError):return 'network or TLS error'
+    if isinstance(exc, json.JSONDecodeError):return 'invalid JSON response'
+    if isinstance(exc, (KeyError,TypeError,IndexError,AttributeError)):return 'missing or incompatible response field'
+    if isinstance(exc, ValueError):
+        return str(exc) if str(exc) in _DISCOVERY_VALIDATION_REASONS else 'unrecognized validation failure'
+    if isinstance(exc, OSError):return 'private read or network I/O failed'
+    return 'unexpected read-only discovery failure'
+
+def run_discovery(client,data):
+    ids=validate_discovery_config(data)
+    # Current workflow GET and historical run/artifact GETs are independent
+    # authenticated reads. A failure in one cannot suppress the diagnostic
+    # control or permit execution, and partial policy is never emitted.
+    result={}
+    for key,label,operation in (
+        ('workflowFingerprint','workflow snapshot',lambda:discover_workflow_fingerprint(client)),
+        ('logPolicy','prior action and log',lambda:discover_prior_log(client,ids))):
+        try:result[key]=operation()
+        except Exception as exc:print('Read-only failure ('+label+'): '+safe_discovery_reason(exc),flush=True)
+    require(set(result)=={'workflowFingerprint','logPolicy'},'read-only discovery incomplete')
+    return result
+
 def discover_workflow_fingerprint(client):
     print('Read-only stage: authenticate current workflow snapshot',flush=True)
     w=client.req('GET',f'/v1/ciWorkflows/{WORKFLOW}?include=repository,product,xcodeVersion,macOsVersion')['data']
+    print('Read-only stage: verify current workflow identity',flush=True)
     attrs=w['attributes'];require(w['id']==WORKFLOW and relation(w,'product')==PRODUCT and attrs.get('name')=='Marketing Matrix iPad (Private)','wrong Apple proof workflow')
+    print('Read-only stage: fingerprint workflow settings without exposing them',flush=True)
     fp=hashv({'product':PRODUCT,'repository':relation(w,'repository'),'attributes':attrs,'xcodeVersion':relation(w,'xcodeVersion'),'macOsVersion':relation(w,'macOsVersion')})
     # Reuse the regular strict verifier for exact manual branch, test-only action,
     # destination, no release and selected Xcode/runtime. Re-read, don't trust first GET.
@@ -153,9 +208,8 @@ def main():
     execute=os.environ.get('EXECUTE')=='true'
     if os.environ.get('DISCOVER_LOG_POLICY')=='true':
         require(not execute,'read-only log policy discovery cannot start a proof')
-        fingerprint=discover_workflow_fingerprint(client)
-        metadata=discover_prior_log(client,json.loads(os.environ['ASC_NATIVE_POST_TEST_DISCOVERY_CONFIG']))
-        print(json.dumps({'logPolicy':metadata,'workflowFingerprint':fingerprint},sort_keys=True));return
+        result=run_discovery(client,json.loads(os.environ['ASC_NATIVE_POST_TEST_DISCOVERY_CONFIG']))
+        print(json.dumps(result,sort_keys=True));return
     t=Transport(os.environ['MARKETING_R2_WRITER_ACCESS_KEY_ID'],os.environ['MARKETING_R2_WRITER_SECRET_ACCESS_KEY'])
     config=json.loads(os.environ['ASC_NATIVE_POST_TEST_PROOF_CONFIG'])
     result=run_proof(t,client,config,os.environ['PROOF_ID'],os.environ['GITHUB_RUN_ID'],execute)

@@ -38,3 +38,19 @@ separate terminal result only after verification. A failed or ambiguous
 delivery is not automatically repeated. The fresh capture action is still
 fail-closed pending live Apple build/artifact and render orchestration.
 No screenshot content, private fixture, or credentials belong in Git history.
+
+### Controlled hosted verification
+
+The owner-authenticated `POST /api/smoke` with an empty JSON object is a separate, verify-only
+request. Enable `STUDIO_SMOKE_ENABLED` independently of actual delivery; it creates no review
+approval or delivery claim. `GET /api/smoke/<UUID>` reports the hosted run and private state
+readback. A manually dispatched artifact smoke uses `smoke=true`, `artifact_smoke=true`,
+`execute=false` and a fresh UUID to check the exact historical Apple result on hosted macOS.
+It uploads no screenshots and starts no capture.
+
+Actual actions remain disabled until independently verified. Both Worker dispatch
+and the corresponding per-action flag are required; GitHub's protected environment
+also controls Website and App Store execution, and `ASC_CAPTURE_ENABLED` controls
+capture. A disabled action creates no dispatch lease. App Store staging never submits
+a build or releases a version. Website publishing requires an explicitly approved batch
+and action.

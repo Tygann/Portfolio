@@ -7,5 +7,5 @@
   "preview_urls": false,
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false }, "traces": { "enabled": false } },
   "r2_buckets": [{ "binding": "STUDIO_BUCKET", "bucket_name": "marketing-fixtures" }],
-  "vars": { "STUDIO_HOST": "screenshots.tylerkeegan.com", "GITHUB_APP_CLIENT_ID": "Iv23li2oMnGDjOrCd1rY", "GITHUB_OWNER_ID": "125503851", "DISPATCH_APP_ID": "6348676", "DISPATCH_INSTALLATION_ID": "196189667", "STUDIO_AUTH_PROVIDER": "app", "STUDIO_DISPATCH_ENABLED": "false", "STUDIO_EXECUTE_ENABLED": "false" }
+  "vars": { "STUDIO_HOST": "screenshots.tylerkeegan.com", "GITHUB_APP_CLIENT_ID": "Iv23li2oMnGDjOrCd1rY", "GITHUB_OWNER_ID": "125503851", "DISPATCH_APP_ID": "6348676", "DISPATCH_INSTALLATION_ID": "196189667", "STUDIO_AUTH_PROVIDER": "app", "STUDIO_DISPATCH_ENABLED": "false", "STUDIO_EXECUTE_ENABLED": "false", "STUDIO_WEBSITE_EXECUTE_ENABLED": "false", "STUDIO_APPSTORE_EXECUTE_ENABLED": "false", "STUDIO_CAPTURE_EXECUTE_ENABLED": "false", "STUDIO_SMOKE_ENABLED": "false" }
 }

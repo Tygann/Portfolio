@@ -1,5 +1,5 @@
 import unittest
-from hosted_job import next_version,website_url,apple_identity
+from hosted_job import next_version,website_url,website_urls,apple_identity
 class HostedJobTests(unittest.TestCase):
  def test_next_version_only_when_every_existing_version_is_live(self):
   def v(version,state):return {'attributes':{'versionString':version,'appStoreState':state}}
@@ -17,3 +17,9 @@ class HostedJobTests(unittest.TestCase):
   self.assertEqual(apple_identity('homestead'),('6771905390','com.tyler.Homestead','en-US'))
   self.assertEqual(apple_identity('renfo'),('6502414968','com.tyler.Renfo','en-US'))
   with self.assertRaises(ValueError):apple_identity('anything-else')
+
+ def test_public_origin_and_confirmed_branded_proxy_paths(self):
+  d='a'*64
+  self.assertEqual(website_urls('iwatch','public/iwatch/screens/search-dark.webp',d),['https://tylerkeegan.com/iwatch/screens/search-dark.webp?studio='+d])
+  self.assertEqual(website_urls('homestead','public/homestead/screens/controls-dark.webp',d),['https://tylerkeegan.com/homestead/screens/controls-dark.webp?studio='+d,'https://homesteadcontrol.com/homestead/screens/controls-dark.webp?studio='+d])
+  self.assertEqual(website_urls('renfo','public/renfo/screens/festival-map-dark.webp',d),['https://tylerkeegan.com/renfo/screens/festival-map-dark.webp?studio='+d,'https://renfo.app/renfo/screens/festival-map-dark.webp?studio='+d])

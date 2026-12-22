@@ -11,11 +11,13 @@ async function jwt(env){
  return unsigned+'.'+b64url(await crypto.subtle.sign('RSASSA-PKCS1-v1_5',key,enc.encode(unsigned)));
 }
 const headers=token=>({authorization:'Bearer '+token,accept:'application/vnd.github+json','content-type':'application/json','x-github-api-version':'2026-03-10','user-agent':'Portfolio Screenshot Studio'});
+export const actionEnabled=(env,action)=>({website:env.STUDIO_WEBSITE_EXECUTE_ENABLED,appstore:env.STUDIO_APPSTORE_EXECUTE_ENABLED,capture:env.STUDIO_CAPTURE_EXECUTE_ENABLED,smoke:env.STUDIO_SMOKE_ENABLED})[action]==='true';
 export async function dispatchRequest(env,record,fetcher=fetch){
  if(!dispatchConfigured(env))throw Error('Dispatch not configured');
- if(!record||!['capture','website','appstore'].includes(record.action)||!(record.action==='capture'?UUID:HEX).test(record.requestId))throw Error('Invalid dispatch request ID or action');
- const b=env.STUDIO_BUCKET,key='studio/dispatch/'+record.requestId+'.json',base={schemaVersion:1,requestId:record.requestId};
- const write=async status=>{const s={...base,status,updatedAt:new Date().toISOString()};await b.put(key,JSON.stringify(s));return s;};
+ if(!record||!['capture','website','appstore','smoke'].includes(record.action)||!(['capture','smoke'].includes(record.action)?UUID:HEX).test(record.requestId))throw Error('Invalid dispatch request ID or action');
+ if(!actionEnabled(env,record.action))return {schemaVersion:1,requestId:record.requestId,status:'disabled'};
+ const b=env.STUDIO_BUCKET,key=record.action==='smoke'?'studio/smoke/'+record.requestId+'/dispatch.json':'studio/dispatch/'+record.requestId+'.json',base={schemaVersion:1,requestId:record.requestId};
+ const write=async (status,runId)=>{const s={...base,status,...(runId?{runId}:{}),updatedAt:new Date().toISOString()};await b.put(key,JSON.stringify(s));return s;};
  const lease=await b.put(key,JSON.stringify({...base,status:'dispatching',updatedAt:new Date().toISOString()}),{onlyIf:{etagDoesNotMatch:'*'}});
  if(!lease)return (await b.get(key)).json();
  try{
@@ -23,8 +25,11 @@ export async function dispatchRequest(env,record,fetcher=fetch){
   if(!api.ok)throw Error('installation token refused');
   const data=await api.json();
   if(typeof data.token!=='string'||data.permissions?.actions!=='write'||Object.entries(data.permissions).some(([permission,level])=>permission!=='actions'&&!(permission==='metadata'&&level==='read'))||data.repositories&&(!Array.isArray(data.repositories)||data.repositories.length!==1||data.repositories[0].full_name!=='Tygann/Portfolio'))throw Error('unexpected installation scope');
-  const run=await fetcher(ROOT+PATH,{method:'POST',redirect:'error',headers:headers(data.token),body:JSON.stringify({ref:'main',inputs:{request_id:record.requestId,...(env.STUDIO_EXECUTE_ENABLED==='true'?{execute:'true'}:{})}})});
+  const run=await fetcher(ROOT+PATH,{method:'POST',redirect:'error',headers:headers(data.token),body:JSON.stringify({ref:'main',inputs:{request_id:record.requestId,...(record.action==='smoke'?{smoke:'true',execute:'false'}:{execute:'true'})}})});
   if(!run.ok)throw Error('workflow dispatch refused');
-  return write('dispatched');
+  if(run.status!==200)return write('dispatched-unverified');
+  const body=await run.json().catch(()=>null);
+  if(!Number.isSafeInteger(body?.workflow_run_id)||body.workflow_run_id<=0)return write('dispatched-unverified');
+  return write('dispatched',String(body.workflow_run_id));
  }catch{return write('dispatch-failed');}
 }

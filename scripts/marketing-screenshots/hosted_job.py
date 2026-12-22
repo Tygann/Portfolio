@@ -28,19 +28,28 @@ def website_url(app,path,sha):
  if not path.startswith(prefix) or path[len(prefix):] not in EXPECTED[app]:raise ValueError('Unapproved website target')
  return 'https://tylerkeegan.com/'+quote(path.removeprefix('public/'),safe='/')+'?studio='+sha
 
+def website_urls(app,path,sha):
+ url=website_url(app,path,sha)
+ # Both branded Workers explicitly proxy their screenshot paths to Portfolio.
+ # iWatch's canonical marketing origin is Portfolio; do not guess extra domains.
+ public={'homestead':'https://homesteadcontrol.com','renfo':'https://renfo.app'}.get(app)
+ return [url,url.replace('https://tylerkeegan.com',public,1)] if public else [url]
+
 def verify_website(delivery):
  opener=build_opener(NoRedirect())
- for attempt in range(24):
-  verified=0
-  for item in delivery.replacements:
-   url=website_url(delivery.app,item.target.relative_to(delivery.repo).as_posix(),item.sha256)
+ pending={url:(item.size,item.sha256) for item in delivery.replacements
+  for url in website_urls(delivery.app,item.target.relative_to(delivery.repo).as_posix(),item.sha256)}
+ deadline=time.monotonic()+300
+ while pending and time.monotonic()<deadline:
+  for url,(size,sha) in list(pending.items()):
+   remaining=deadline-time.monotonic()
+   if remaining<=0:break
    try:
-    with opener.open(Request(url,headers={'Accept-Encoding':'identity','Cache-Control':'no-cache'}),timeout=15) as response:data=response.read(item.size+1)
-    if len(data)==item.size and digest(data)==item.sha256:verified+=1
+    with opener.open(Request(url,headers={'Accept-Encoding':'identity','Cache-Control':'no-cache'}),timeout=min(15,remaining)) as response:data=response.read(size+1)
+    if len(data)==size and digest(data)==sha:pending.pop(url)
    except (HTTPError,URLError,TimeoutError,ValueError):pass
-  if verified==len(delivery.replacements):return
-  if attempt!=23:time.sleep(10)
- raise TimeoutError('Website deployment was not verified; do not retry publishing automatically')
+  if pending and time.monotonic()<deadline:time.sleep(min(10,deadline-time.monotonic()))
+ if pending:raise TimeoutError('Website deployment or branded proxy was not verified; do not retry publishing automatically')
 
 def publish_website(delivery,sha,base):
  website_apply(delivery,sha)

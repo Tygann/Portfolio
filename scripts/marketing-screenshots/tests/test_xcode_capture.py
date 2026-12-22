@@ -10,27 +10,34 @@ class Fake:
         self.config={"schemaVersion":1,"apps":{"iwatch":[]},"artifactHosts":["example.apple.com"]}
         for n,(role,appearance) in enumerate(ROLE_APPEARANCES["iwatch"],1):
             row={"workflowId":U(n),"productId":U(500),"role":role,"appearance":appearance,"branch":"arc/capture-only","sha":"a"*40,"scheme":"Marketing Capture"}
-            a={"isEnabled":True, "lastModifiedDate":"2026-12-22T00:00:00Z", "actions":[{"actionType":"TEST","platform":"IOS","isRequiredToPass":True,"scheme":row["scheme"],"testConfiguration":{"testDestinations":[{"kind":"SIMULATOR","runtimeIdentifier":RUNTIME,"deviceTypeIdentifier":"com.apple.CoreSimulator.SimDeviceType."+sorted(DEVICE_IDS[role])[0]}]}}]}
-            self.workflow[row["workflowId"]]={"id":row["workflowId"],"attributes":a,"relationships":{"product":link("ciProducts",U(500)),"repository":link("scmRepositories",U(501)),"xcodeVersion":link("ciXcodeVersions","Xcode29"),"macOsVersion":link("ciMacOsVersions","macOS27")}}
-            row["workflowFingerprint"]=hashv({"product":row["productId"],"repository":U(501),"attributes":a,"xcodeVersion":"Xcode29","macOsVersion":"macOS27"})
+            a={"isEnabled":True, "manualBranchStartCondition":{"source":{"isAllMatch":False,"patterns":[{"pattern":row["branch"],"isPrefix":False}]}},"lastModifiedDate":"2026-12-22T00:00:00Z", "actions":[{"actionType":"TEST","platform":"IOS","isRequiredToPass":True,"scheme":row["scheme"],"testConfiguration":{"testDestinations":[{"kind":"SIMULATOR","runtimeIdentifier":"default","runtimeName":"Latest from Selected Xcode (iOS 27.3)","deviceTypeIdentifier":"com.apple.CoreSimulator.SimDeviceType."+sorted(DEVICE_IDS[role])[0]}]}}]}
+            self.workflow[row["workflowId"]]={"id":row["workflowId"],"attributes":a,"relationships":{"product":link("ciProducts",U(500)),"repository":link("scmRepositories",U(501)),"xcodeVersion":link("ciXcodeVersions","d94822c8-360c-4faa-aecc-d9d7be27a6f0"),"macOsVersion":link("ciMacOsVersions","macOS27")}}
+            row["workflowFingerprint"]=hashv({"product":row["productId"],"repository":U(501),"attributes":a,"xcodeVersion":"d94822c8-360c-4faa-aecc-d9d7be27a6f0","macOsVersion":"macOS27"})
             self.config["apps"]["iwatch"].append(row)
+        self.xcode={"type":"ciXcodeVersions","id":"d94822c8-360c-4faa-aecc-d9d7be27a6f0","attributes":{"name":"Xcode 27.3","version":"27C47","testDestinations":[{"deviceTypeIdentifier":"com.apple.CoreSimulator.SimDeviceType."+d,"kind":"SIMULATOR","availableRuntimes":[{"runtimeName":"iOS 27.3","runtimeIdentifier":RUNTIME}]} for d in sorted(set().union(*DEVICE_IDS.values()))]}}
     def req(self,method,path,body=None):
         self.calls.append((method,path))
         if method=="POST":
             row=body["data"]["relationships"]["workflow"]["data"]["id"];rid=U(100+len(self.runs))
             self.runs[rid]=row
             return {"data":{"id":rid,"attributes":{"sourceCommit":{"commitSha":"a"*40}}}}
-        if path.startswith("/v1/ciWorkflows/"):return {"data":self.workflow[path.split("/")[-1]]}
+        if path.startswith("/v1/ciWorkflows/"):
+            w=self.workflow[path.split("/")[-1].split("?")[0]]
+            return {"data":w,"included":[self.xcode]}
+        if path.startswith("/v1/ciProducts/"):return {"data":{"id":U(500),"attributes":{"name":"iWatch","productType":"APP"}}}
         if path.startswith("/v1/scmRepositories/"):return {"data":{"attributes":{"ownerName":"Tygann","repositoryName":"iWatch"}}}
         if "ciBuildRuns/" in path:
-            rid=path.split("/")[-1].split("?")[0];w=self.runs[rid]
+            rid=path.split("/")[-1].split("?")[0];w=self.runs[rid];self.active_workflow=w
             return {"data":{"id":rid,"attributes":{"sourceCommit":{"commitSha":"a"*40},"isPullRequestBuild":False,"startReason":"MANUAL","completionStatus":"FAILED" if self.failed else "SUCCEEDED","finishedDate":"now","number":123},"relationships":{"workflow":link("ciWorkflows",w),"product":link("ciProducts",U(500)),"sourceBranchOrTag":link("scmGitReferences",U(502))}}}
         raise AssertionError(path)
     def list(self,path):
         if path.endswith("/gitReferences"):return [{"id":U(502),"attributes":{"canonicalName":"refs/heads/arc/capture-only","isDeleted":False}}]
         if path.endswith("/builds"):return [{"id":"unexpected"}] if self.archive else []
         if path.endswith("/actions"):return [{"id":U(800),"attributes":{"actionType":"TEST","completionStatus":"SUCCEEDED","isRequiredToPass":True}}]
-        if path.endswith("/artifacts"):return [{"id":U(801),"attributes":{"fileType":"RESULT_BUNDLE"}}]
+        if path.endswith("/artifacts"):
+            role=next(r["role"] for r in self.config["apps"]["iwatch"] if r["workflowId"]==self.active_workflow)
+            return [{"id":U(801),"attributes":{"fileType":"RESULT_BUNDLE","fileName":f"iWatch Build 123 XCResult for Marketing Capture test-without-building on {DEVICES[role][0]} (default runtime).xcresult.zip","fileSize":100}},
+                    {"id":U(802),"attributes":{"fileType":"RESULT_BUNDLE","fileName":"iWatch Build 123 XCResult for Marketing Capture build-for-testing.xcresult.zip","fileSize":100}}]
         raise AssertionError(path)
 
 class CaptureTests(unittest.TestCase):
@@ -56,6 +63,40 @@ class CaptureTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"unexpected App Store"):match_run(c,runs[0])
         c.archive=False;c.failed=True
         with self.assertRaisesRegex(ValueError,"did not succeed"):match_run(c,runs[0])
+    def test_runtime_default_requires_exact_verified_xcode_and_runtime_catalog(self):
+        for change in ("version", "name", "id", "runtime", "default-name"):
+            c=Fake()
+            if change=="version":c.xcode["attributes"]["version"]="27C48"
+            elif change=="name":c.xcode["attributes"]["name"]="Xcode 27.4"
+            elif change=="id":c.xcode["id"]="different"
+            elif change=="runtime":c.xcode["attributes"]["testDestinations"]=[]
+            else:c.workflow[U(1)]["attributes"]["actions"][0]["testConfiguration"]["testDestinations"][0]["runtimeName"]="Latest from Selected Xcode (iOS 27.4)"
+            with self.subTest(change=change), self.assertRaises(ValueError):plan(c,c.config,"iwatch",lambda *_:None)
+    def test_manual_branch_exact_not_prefix_or_wildcard(self):
+        c=Fake();c.workflow[U(1)]["attributes"]["manualBranchStartCondition"]["source"]["patterns"][0]["isPrefix"]=True
+        with self.assertRaisesRegex(ValueError,"exact manual branch"):plan(c,c.config,"iwatch",lambda *_:None)
+    def test_explicit_runtime_also_requires_pinned_xcode(self):
+        c=Fake()
+        for w in c.workflow.values():
+            dest=w["attributes"]["actions"][0]["testConfiguration"]["testDestinations"][0]
+            dest.update(runtimeIdentifier=RUNTIME,runtimeName="iOS 27.3")
+            row=next(r for r in c.config["apps"]["iwatch"] if r["workflowId"]==w["id"])
+            row["workflowFingerprint"]=hashv({"product":row["productId"],"repository":U(501),"attributes":w["attributes"],"xcodeVersion":c.xcode["id"],"macOsVersion":"macOS27"})
+        self.assertEqual(len(plan(c,c.config,"iwatch",lambda *_:None)),4)
+        c.xcode["attributes"]["version"]="27C48"
+        with self.assertRaises(ValueError):plan(c,c.config,"iwatch",lambda *_:None)
+    def test_actual_homestead_artifact_family_requires_exact_test_without_building(self):
+        names=[
+          ("Homestead Build 157 XCResult for Homestead test-without-building on iPad Pro 13-inch (M5) (default runtime).xcresult.zip",5614123),
+          ("crash_log_bundle_Homestead_157_SimulatorTestsTask.zip",87467),
+          ("Homestead Build 157 XCResult for Homestead build-for-testing.xcresult.zip",94544),
+          ("Homestead Build 157 XCResult for Homestead test on 1 destinations.xcresult.zip",5608831)]
+        items=[{"id":U(n+1),"attributes":{"fileType":"RESULT_BUNDLE","fileName":name,"fileSize":size}} for n,(name,size) in enumerate(names)]
+        self.assertEqual(test_result_artifact(items,"Homestead","Homestead",157,"ipad")["id"],U(1))
+        with self.assertRaises(ValueError):test_result_artifact(items[1:],"Homestead","Homestead",157,"ipad")
+        with self.assertRaises(ValueError):test_result_artifact(items+items[:1],"Homestead","Homestead",157,"ipad")
+        for mismatch in (("Renfo","Homestead",157,"ipad"),("Homestead","Wrong",157,"ipad"),("Homestead","Homestead",158,"ipad"),("Homestead","Homestead",157,"iphone")):
+            with self.subTest(mismatch=mismatch),self.assertRaises(ValueError):test_result_artifact(items,*mismatch)
     def test_duplicate_workflow_and_wrong_commit_rejected(self):
         c=Fake();c.config["apps"]["iwatch"][0]["workflowId"]=U(2)
         with self.assertRaisesRegex(ValueError,"Each role"):config_rows(c.config,"iwatch")

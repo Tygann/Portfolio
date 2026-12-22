@@ -1,0 +1,61 @@
+name: Verify one Apple-native screenshot post-test transfer
+on:
+  workflow_dispatch:
+    inputs:
+      proof_id:
+        description: 'New unique private proof UUID (not a Studio request)'
+        type: string
+        required: true
+      discover_log_policy:
+        description: 'Read only the exact previous iPad log metadata; no Apple build or upload'
+        type: boolean
+        default: false
+      execute:
+        description: 'Start exactly one iWatch iPad test-only proof only after approval'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: marketing-native-post-test-proof
+  cancel-in-progress: false
+jobs:
+  proof:
+    if: github.repository == 'Tygann/Portfolio' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    environment: marketing-fixtures
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r scripts/marketing-screenshots/requirements.txt 'PyJWT[crypto]==2.10.1'
+      - name: Reject ambiguous read-only and execution flags
+        if: inputs.discover_log_policy && inputs.execute
+        run: exit 1
+      - name: Read only the prior exact iPad log shape
+        if: inputs.discover_log_policy && !inputs.execute
+        env:
+          EXECUTE: 'false'
+          DISCOVER_LOG_POLICY: 'true'
+          ASC_NATIVE_POST_TEST_DISCOVERY_CONFIG: ${{ secrets.ASC_NATIVE_POST_TEST_DISCOVERY_CONFIG }}
+          ASC_KEY_ID: ${{ secrets.ASC_CAPTURE_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_CAPTURE_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_CAPTURE_PRIVATE_KEY }}
+        run: python scripts/marketing-screenshots/apple_native_proof.py
+      - name: Verify or perform the single authorized native proof
+        if: ${{ !inputs.discover_log_policy }}
+        env:
+          EXECUTE: ${{ inputs.execute }}
+          DISCOVER_LOG_POLICY: 'false'
+          PROOF_ID: ${{ inputs.proof_id }}
+          ASC_NATIVE_POST_TEST_PROOF_CONFIG: ${{ secrets.ASC_NATIVE_POST_TEST_PROOF_CONFIG }}
+          MARKETING_R2_WRITER_ACCESS_KEY_ID: ${{ secrets.MARKETING_R2_WRITER_ACCESS_KEY_ID }}
+          MARKETING_R2_WRITER_SECRET_ACCESS_KEY: ${{ secrets.MARKETING_R2_WRITER_SECRET_ACCESS_KEY }}
+          ASC_KEY_ID: ${{ secrets.ASC_CAPTURE_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_CAPTURE_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_CAPTURE_PRIVATE_KEY }}
+        run: python scripts/marketing-screenshots/apple_native_proof.py

@@ -1,0 +1,114 @@
+import base64, copy, hashlib, hmac, io, json, tempfile, unittest, zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import urlparse,parse_qs
+from unittest.mock import patch
+from apple_post_test import *
+from test_xcode_capture import Fake,U
+
+class Memory:
+    def __init__(self):self.objects={};self.key="a"*32;self.secret="b"*64
+    def read(self,path,limit,optional=False):
+        if optional and path not in self.objects:return None
+        return self.objects[path]
+    def exact(self,path,value):
+        if path in self.objects:assert self.objects[path]==value
+        else:self.objects[path]=value
+
+def packet():
+    return {"requestId":"11111111-1111-4111-8111-111111111111","app":"iwatch"}
+
+def sample(record=None):
+    c=Fake();r=c.config["apps"]["iwatch"][0]
+    run={"row":r,"sourceRefId":U(502),"runId":U(100),"actionId":U(800),"buildNumber":123}
+    return c,run
+
+class ReceiptTests(unittest.TestCase):
+    def test_one_exact_create_only_url_and_expiry(self):
+        _,run=sample();path=native_path(packet()["requestId"],run["runId"])
+        url,headers=presign_put(path,"a"*32,"b"*64,when=datetime(2026,12,22,10,tzinfo=timezone.utc))
+        u=urlparse(url);q=parse_qs(u.query)
+        self.assertEqual(u.path,path);self.assertEqual(q["X-Amz-Expires"],["7200"])
+        self.assertEqual(q["X-Amz-SignedHeaders"],["content-type;host;if-none-match"])
+        self.assertEqual(headers,{"Content-Type":"application/zip","If-None-Match":"*"})
+        self.assertEqual(q["X-Amz-Signature"][0],presign_put(path,"a"*32,"b"*64,when=datetime(2026,12,22,10,tzinfo=timezone.utc))[0].split("X-Amz-Signature=")[1])
+        self.assertNotIn("b"*64,url)
+        with self.assertRaises(ValueError):presign_put("/marketing-fixtures/approved/iwatch/anything","a"*32,"b"*64)
+        with self.assertRaises(ValueError):presign_put(path,"a"*32,"b"*64,expires=86400)
+    def test_lease_binding_and_immutable(self):
+        _,run=sample();t=Memory();now=datetime(2026,12,22,10,tzinfo=timezone.utc)
+        lease=ensure_lease(t,packet(),run,now=now)
+        same=ensure_lease(t,packet(),run,now=now)
+        self.assertEqual(lease,same)
+        wrong=copy.deepcopy(run);wrong["row"]["sha"]="z"*40
+        with self.assertRaises(ValueError):ensure_lease(t,packet(),wrong,now=now)
+    def test_authenticated_log_receipt_exact_identity_and_integrity(self):
+        _,run=sample();body=b"native archive";receipt=receipt_fields(packet(),run,body)
+        marker=encode_receipt(receipt)
+        self.assertEqual(parse_receipts([b"log\n"+marker+b"\n"],packet(),run),receipt)
+        self.assertEqual(parse_receipts([marker,marker],packet(),run),receipt)
+        bad=receipt.copy();bad["sourceCommit"]="b"*40
+        with self.assertRaises(ValueError):parse_receipts([encode_receipt(bad)],packet(),run)
+        conflict=receipt.copy();conflict["archiveSha256"]="1"*64
+        with self.assertRaises(ValueError):parse_receipts([marker,encode_receipt(conflict)],packet(),run)
+        with self.assertRaises(ValueError):parse_receipts([b"no marker"],packet(),run)
+        with self.assertRaises(ValueError):verify_archive(receipt,b"substitution")
+        verify_archive(receipt,body)
+        signed=sign_verified_receipt(receipt,"b"*64)
+        verify_signed_receipt(signed,"b"*64)
+        signed["receipt"]["archiveBytes"]+=1
+        with self.assertRaises(ValueError):verify_signed_receipt(signed,"b"*64)
+    def test_log_zip_reads_only_expected_members(self):
+        b=io.BytesIO()
+        with zipfile.ZipFile(b,"w") as z:
+            z.writestr("Logs/ci_post_xcodebuild.log","stdout")
+            z.writestr("other.log","not trusted")
+        self.assertEqual(log_texts(b.getvalue(),{"format":"zip","members":["Logs/ci_post_xcodebuild.log"]}),[b"stdout"])
+        with self.assertRaises(ValueError):log_texts(b.getvalue(),{"format":"zip","members":["unknown.log"]})
+        with self.assertRaises(ValueError):log_texts(b.getvalue(),{"format":"zip","members":["../bad.log"]})
+    def test_native_inventory_archive_traversal(self):
+        b=io.BytesIO()
+        with zipfile.ZipFile(b,"w") as z:z.writestr("../escape","bad")
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(ValueError):unpack_native(b.getvalue(),Path(d)/"dest",{"capture.json"})
+    def test_successful_run_does_not_require_result_bundle_singleton(self):
+        c,run=sample()
+        c.runs[run["runId"]]=run["row"]["workflowId"]
+        record=verify_post_run(c,run,require_complete=True)
+        self.assertEqual(record["actionId"],run["actionId"])
+        c.archive=True
+        with self.assertRaises(ValueError):verify_post_run(c,run,require_complete=True)
+    def test_completed_without_lease_never_issues_late_upload(self):
+        c,run=sample();c.runs[run["runId"]]=run["row"]["workflowId"];t=Memory()
+        with self.assertRaisesRegex(ValueError,"completed before lease"):wait_post(c,t,packet(),[run],sleep=lambda _:None,attempts=1)
+        self.assertFalse(t.objects)
+    def test_writer_signs_authenticated_log_id_as_well(self):
+        _,run=sample();r=receipt_fields(packet(),run,b"x")
+        signed=sign_verified_receipt(r,"b"*64,{"logArtifactId":U(801)})
+        self.assertEqual(verify_signed_receipt(signed,"b"*64),r)
+        signed["proof"]["logArtifactId"]=U(802)
+        with self.assertRaises(ValueError):verify_signed_receipt(signed,"b"*64)
+    def test_scoped_r2_receipt_and_lease_paths_only(self):
+        from review_batch import request
+        _,run=sample();rid=packet()["requestId"]
+        for path in (lease_path(run["runId"]), native_path(rid,run["runId"]),receipt_path(rid,run["runId"])):
+            self.assertEqual(request(path,"a"*32,"b"*64,b"x").full_url,"https://"+HOST+path)
+        with self.assertRaises(ValueError):request("/"+BUCKET+"/studio/leases/anything.json","a"*32,"b"*64,b"x")
+        with self.assertRaises(ValueError):request("/"+BUCKET+"/studio/captures/"+rid+"/apple-native/evil.zip","a"*32,"b"*64,b"x")
+    def test_post_test_policy_opt_in_and_exact_log_template(self):
+        self.assertFalse(validate_post_policy({},"iwatch"))
+        c={"postTestApps":["iwatch"],"artifactHosts":["cvws.icloud-content.com"],"postTestLogPolicy":{"fileNameTemplate":"{product} Build {build} Log for {scheme} test-without-building on {device}.zip","format":"zip","members":["post.log"]}}
+        self.assertTrue(validate_post_policy(c,"iwatch"))
+        self.assertFalse(validate_post_policy(c,"homestead"))
+        c["postTestLogPolicy"]["fileNameTemplate"]="{product.__class__}"
+        with self.assertRaises(ValueError):validate_post_policy(c,"iwatch")
+    def test_empty_action_while_pending_waits_no_lease(self):
+        c,run=sample();c.runs[run["runId"]]=run["row"]["workflowId"]
+        orig=c.req
+        def req(m,path,body=None):
+            rv=orig(m,path,body)
+            if "ciBuildRuns" in path:rv["data"]["attributes"]["completionStatus"]=None
+            return rv
+        c.req=req;c.list=lambda path:[]
+        self.assertIsNone(verify_post_run(c,run,require_complete=False))
+if __name__=="__main__":unittest.main()

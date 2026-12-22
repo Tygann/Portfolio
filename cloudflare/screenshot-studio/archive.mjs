@@ -25,3 +25,16 @@ export async function readStoredZip(file){
  if(p!==dir.byteLength||!map.has('manifest.json'))throw Error('Review ZIP must contain its manifest.json');
  return map;
 }
+
+// Shared browser upload loop, tested independently of the DOM and file chooser.
+export async function uploadReviewEntries(lookup,api,status){
+ const text=await lookup.get('manifest.json').text(),m=JSON.parse(text);
+ const appNames={iwatch:'iWatch',homestead:'Homestead',renfo:'Renfo'};
+ if(m.schemaVersion!==1||!Object.hasOwn(appNames,m.app)||!Array.isArray(m.files)||lookup.size!==m.files.length+1)throw Error('Unexpected review manifest.');
+ for(const entry of m.files){const file=lookup.get(entry.path);if(!file||file.size!==entry.bytes)throw Error('Missing or changed file: '+entry.path);}
+ status('Preparing '+appNames[m.app]+' review import…');
+ const staged=await api('/api/imports',{method:'POST',headers:{'content-type':'application/json'},body:text});
+ let completed=0;const base='/api/imports/'+m.app+'/'+m.batchId;
+ for(const entry of m.files){await api(base+'/files/'+encodeURIComponent(entry.path),{method:'PUT',headers:{'content-type':'application/octet-stream','x-studio-manifest-sha256':staged.manifestSha256},body:lookup.get(entry.path)});completed++;status('Importing '+appNames[m.app]+' · '+completed+' / '+m.files.length);}
+ return api(base+'/commit',{method:'POST',headers:{'content-type':'application/json','x-studio-manifest-sha256':staged.manifestSha256},body:'{}'});
+}

@@ -97,6 +97,34 @@ class CaptureTests(unittest.TestCase):
         with self.assertRaises(ValueError):test_result_artifact(items+items[:1],"Homestead","Homestead",157,"ipad")
         for mismatch in (("Renfo","Homestead",157,"ipad"),("Homestead","Wrong",157,"ipad"),("Homestead","Homestead",158,"ipad"),("Homestead","Homestead",157,"iphone")):
             with self.subTest(mismatch=mismatch),self.assertRaises(ValueError):test_result_artifact(items,*mismatch)
+    def test_apple_enqueue_empty_sha_is_journaled_then_poll_verifies(self):
+        c=Fake();original=c.req
+        def req(m,path,body=None, original=original):
+            result=original(m,path,body)
+            if m=="POST":result["data"]["attributes"]["sourceCommit"]={"commitSha":""}
+            return result
+        c.req=req;saved=[]
+        runs=start(c,c.config,"iwatch",lambda r:saved.append(copy.deepcopy(r)),lambda *_:None)
+        self.assertEqual([len(x) for x in saved],[1,2,3,4])
+        original=c.req
+        def pending(m,path,body=None):
+            result=original(m,path,body)
+            if "/ciBuildRuns/" in path:
+                a=result["data"]["attributes"];a["sourceCommit"]={"commitSha":""};a["completionStatus"]=None
+            return result
+        c.req=pending
+        self.assertIsNone(match_run(c,runs[0]))
+        c.req=original
+        self.assertEqual(match_run(c,runs[0])["artifactId"],U(801))
+    def test_nonempty_wrong_commit_rejected_at_enqueue_after_journal(self):
+        c=Fake();original=c.req
+        def req(m,path,body=None):
+            r=original(m,path,body)
+            if m=="POST":r["data"]["attributes"]["sourceCommit"]={"commitSha":"b"*40}
+            return r
+        c.req=req;saved=[]
+        with self.assertRaisesRegex(ValueError,"different commit"):start(c,c.config,"iwatch",lambda r:saved.append(copy.deepcopy(r)),lambda *_:None)
+        self.assertEqual(len(saved),1);self.assertEqual(len(saved[0]),1)
     def test_duplicate_workflow_and_wrong_commit_rejected(self):
         c=Fake();c.config["apps"]["iwatch"][0]["workflowId"]=U(2)
         with self.assertRaisesRegex(ValueError,"Each role"):config_rows(c.config,"iwatch")

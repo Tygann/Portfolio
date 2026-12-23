@@ -120,3 +120,6 @@ Studio popup surfaces share Portfolio’s Appearance styling: frosted background
 (with an opaque reduced-transparency alternative), consistent shadows, row
 spacing and icons, and leading reserved checkmarks on selection menus. Desktop
 app filter tabs retain their distinct pill styling.
+
+Mixed Duo galleries preserve folded and unfolded screenshot aspect ratios,
+centering each figure vertically without adding padding or cropping image data.

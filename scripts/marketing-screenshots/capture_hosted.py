@@ -16,6 +16,7 @@ from studio import DEVICES, build_profiles, validate_capture, run as render
 from package_review import package
 from apple_post_test import validate_post_policy, wait_post, verify_post_run, receive_all, verify_all_receipts
 from stable_host import validate_host
+from capture_config import select_config,record_config_reference
 import hashlib
 import zipfile
 import stat
@@ -70,7 +71,7 @@ def context():
     transport=Transport(os.environ["MARKETING_R2_WRITER_ACCESS_KEY_ID"],os.environ["MARKETING_R2_WRITER_SECRET_ACCESS_KEY"])
     rid=os.environ["REQUEST_ID"];record=load_request(transport.read,rid)
     require(record["action"]=="capture","not an owner capture request")
-    config=json.loads(os.environ["ASC_CAPTURE_CONFIG"])
+    config=select_config(transport,record,os.environ)
     capture_transport(config,record["app"])
     return transport,record,config,os.environ["GITHUB_RUN_ID"]
 
@@ -218,6 +219,7 @@ def dispatch(t,record,config,runid,execute,client):
         require(claim(t.create,record,runid),"capture request concurrently claimed")
         def save(runs):t.exact(capture_path(rid,f"started-{len(runs)}.json"),canonical(envelope(record,config,runs)))
         save([])
+        record_config_reference(t,record,config,os.environ)
         runs=start(client,config,app,save)
     else:
         owner_claimed(t,record,runid)

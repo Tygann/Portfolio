@@ -1,7 +1,7 @@
 """Resolve immutable native matrix config using existing private R2 transport."""
-import json,re
+import copy,json,re
 from review_batch import BUCKET
-from xcode_capture import canonical,hashv,require,config_rows,ROLE_APPEARANCES,UUID
+from xcode_capture import canonical,hashv,require,config_rows,ROLE_APPEARANCES,UUID,SHA
 from runner_state import request_identity
 
 HEX=re.compile(r'[a-f0-9]{64}')
@@ -35,6 +35,59 @@ def result_record(t,rid,digest):
 def result_config(t,rid,digest):
     return result_record(t,rid,digest)['config']
 
+CURRENT_SOURCE_PATH=f'/{BUCKET}/studio/preflight/current-source.json'
+MAX_ACTIVATIONS=32
+MAX_POINTER=65536
+
+def bootstrap_reference(env):
+    rid=env.get('ASC_NATIVE_MATRIX_DISCOVERY_ID','');digest=env.get('ASC_NATIVE_MATRIX_CONFIG_SHA256','')
+    require(bool(rid)==bool(digest),'both protected matrix reference fields are required')
+    if rid:require(DISCOVERY.fullmatch(rid) and HEX.fullmatch(digest),'invalid protected matrix reference')
+    return rid,digest
+
+def reviewed_source_intent(sources):
+    require(isinstance(sources,dict) and set(sources)==set(ROLE_APPEARANCES) and
+            all(isinstance(v,dict) and set(v)=={'mainSha','captureSha'} and
+                all(isinstance(s,str) and SHA.fullmatch(s) for s in v.values()) for v in sources.values()),
+            'exact reviewed main and capture source for every app required')
+    return sources
+
+def active_reference(t,env):
+    """Owner-only pointer is optional, but a present pointer must prove its entire chain.
+
+    Immutable source-refresh results are created by read-only protected discovery.
+    Match their exact prior/input binding and prove only approved SHA replacements
+    from the original protected bootstrap. Never trust a bare pointer digest.
+    """
+    rid,digest=bootstrap_reference(env)
+    raw=t.read(CURRENT_SOURCE_PATH,MAX_POINTER,optional=True)
+    if raw is None:return result_record(t,rid,digest) if rid else None
+    require(bool(rid),'active source pointer requires protected bootstrap reference')
+    require(0<len(raw)<=MAX_POINTER,'invalid active source pointer size')
+    pointer=json.loads(raw)
+    require(isinstance(pointer,dict) and set(pointer)=={'schemaVersion','activations'}
+            and type(pointer['schemaVersion']) is int and pointer['schemaVersion']==1
+            and isinstance(pointer['activations'],list) and 1<=len(pointer['activations'])<=MAX_ACTIVATIONS
+            and canonical(pointer)==raw,'invalid active source pointer schema or canonical bytes')
+    current=result_record(t,rid,digest);seen={rid}
+    for entry in pointer['activations']:
+        require(isinstance(entry,dict) and set(entry)=={'discoveryId','configSha256','previousDiscoveryId','previousConfigSha256','reviewedSources'}
+            and entry['previousDiscoveryId']==current['discoveryId'] and entry['previousConfigSha256']==current['configSha256']
+            and isinstance(entry['discoveryId'],str) and DISCOVERY.fullmatch(entry['discoveryId']) and entry['discoveryId'] not in seen
+            and isinstance(entry['configSha256'],str) and HEX.fullmatch(entry['configSha256']),
+            'active source activation chain is misbound or repeated')
+        sources=reviewed_source_intent(entry['reviewedSources'])
+        result=result_record(t,entry['discoveryId'],entry['configSha256'])
+        intent={'schemaVersion':1,**{k:v for k,v in entry.items() if k!='configSha256'}}
+        require(result['inputSha256']==hashv(intent),'active source activation lacks exact reviewed refresh input')
+        expected=copy.deepcopy(current['config'])
+        for app in ROLE_APPEARANCES:
+            for row in config_rows(expected,app):row['sha']=sources[app]['captureSha']
+        require(expected!=current['config'] and result['config']==expected and result['refs']==current['refs'],
+                'active source activation changed fields beyond reviewed source SHA')
+        seen.add(entry['discoveryId']);current=result
+    return current
+
 def original_config_hash(t,record):
     rid=record['requestId']
     raw=t.read(f'/{BUCKET}/studio/captures/{rid}/started-0.json',65536,optional=True)
@@ -51,10 +104,10 @@ def config_ref_path(record):
     return f"/{BUCKET}/studio/captures/{record['requestId']}/config-ref.json"
 
 def record_config_reference(t,record,config,env):
-    rid=env.get("ASC_NATIVE_MATRIX_DISCOVERY_ID","");digest=env.get("ASC_NATIVE_MATRIX_CONFIG_SHA256","")
-    require(bool(rid)==bool(digest),"both protected matrix reference fields are required")
-    if not rid:return
-    require(DISCOVERY.fullmatch(rid) and HEX.fullmatch(digest) and hashv(config)==digest and original_config_hash(t,record)==digest,
+    current=active_reference(t,env)
+    if current is None:return
+    rid,digest=current['discoveryId'],current['configSha256']
+    require(hashv(config)==digest and original_config_hash(t,record)==digest,
         "capture config reference does not match new immutable journal")
     value={"schemaVersion":1,"requestId":record["requestId"],"app":record["app"],"discoveryId":rid,"configSha256":digest}
     t.exact(config_ref_path(record),canonical(value))
@@ -72,22 +125,21 @@ def historical_reference(t,record,original):
 
 def select_config(t,record,env):
     require(request_identity(record) and record['action']=='capture','native configuration requires exact owner capture request')
-    rid=env.get('ASC_NATIVE_MATRIX_DISCOVERY_ID','');digest=env.get('ASC_NATIVE_MATRIX_CONFIG_SHA256','')
-    require(bool(rid)==bool(digest),'both protected matrix reference fields are required')
-    if rid:
-        require(DISCOVERY.fullmatch(rid) and HEX.fullmatch(digest),'invalid protected matrix reference')
     original=original_config_hash(t,record)
     require(not env.get('RECOVER_FROM_RUN') or original is not None,'recovery lacks original config journal')
     historical=historical_reference(t,record,original)
     if historical is not None:
         return result_config(t,historical["discoveryId"],historical["configSha256"])
-    # Preserve existing legacy config exactly. Never use it for a brand-new
-    # native-reference request, or switch transport after a journal was written.
+    # Historical legacy recovery and original protected bootstrap are independent
+    # of a newer active pointer. Never substitute a different digest.
     if original is not None:
+        rid,digest=bootstrap_reference(env)
         if rid and original==digest:return result_config(t,rid,digest)
         legacy=json.loads(env['ASC_CAPTURE_CONFIG'])
-        require(hashv(legacy)==original,'original capture configuration is no longer available')
-        return legacy
-    if rid:
-        return result_config(t,rid,digest)
+        if hashv(legacy)==original:return legacy
+        current=active_reference(t,env)
+        require(current is not None and current['configSha256']==original,'original capture configuration is no longer available')
+        return current['config']
+    current=active_reference(t,env)
+    if current is not None:return current['config']
     return json.loads(env['ASC_CAPTURE_CONFIG'])

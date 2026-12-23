@@ -96,3 +96,17 @@ from the private resources ZIP into the private bucket at
 is needed. The authenticated `/icons/devices/` allowlist serves only those
 three bounded PNGs, tinted by CSS masks in both appearances. Keep the source
 symbol artwork and these copies outside public Git history.
+
+### Review gallery
+
+Each immutable batch displays five individual screenshots in their recorded
+order, rather than two composite previews. The default is the unframed iPhone
+website export in dark appearance. Website exports are iPhone-only; choose
+light or dark, and Studio uses the smallest existing responsive size in the
+gallery and the largest original export in the full-size viewer. App Store
+exports use the selected iPhone, Duo or iPad gallery, with no invented device
+or appearance variants. Images are loaded only for the selected gallery and
+use the existing authenticated, manifest-scoped asset endpoint. A dialog
+supports previous/next, keyboard arrows, swipe, Escape and backdrop dismissal.
+Both original comparison JPEGs remain downloadable under Downloads; metadata,
+stored assets, delivery confirmations and capture workflows are unchanged.

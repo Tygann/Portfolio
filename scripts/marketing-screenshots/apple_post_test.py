@@ -29,6 +29,9 @@ HEX = re.compile(r"[a-f0-9]{64}")
 KEY = re.compile(r"[a-zA-Z0-9]{32}")
 SECRET = re.compile(r"[a-zA-Z0-9]{64}")
 MARKER = b"STUDIO_NATIVE_RECEIPT_V1 "
+# Apple's authenticated post-script log adds a UTC nanosecond timestamp + TAB.
+# Do not accept arbitrary prefixes or substring markers.
+APPLE_LOG_PREFIX = re.compile(rb"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{9}Z\t(?=STUDIO_NATIVE_RECEIPT_V1 )")
 LEASE_SECONDS = 7200
 MAX_ARCHIVE = 256*1024*1024
 MAX_LOG = 128*1024*1024
@@ -125,6 +128,7 @@ def parse_receipts(logs,record,run):
         require(len(raw)<=MAX_LOG_MEMBER,"Apple action log exceeds marker bound")
         for line in raw.splitlines():
             line=line.strip()
+            line=APPLE_LOG_PREFIX.sub(b"",line,count=1)
             if not line.startswith(MARKER):continue
             token=line[len(MARKER):]
             require(0<len(token)<=4096 and re.fullmatch(rb"[A-Za-z0-9_-]+",token),"invalid Apple receipt marker")

@@ -137,3 +137,7 @@ skeleton remain unchanged.
 Narrow gallery dropdowns show their current selection as the existing menu
 icon and chevrons; wider layouts keep the text. Accessible names and full
 menu labels remain unchanged.
+
+The compact app filter follows the same pattern: selected app icon and chevron
+in the trigger, full app names in the popup and accessible name. Desktop app
+pills still show their names.

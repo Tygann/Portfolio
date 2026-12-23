@@ -75,7 +75,7 @@ test('desktop and mobile: choose and confirm a destination directly',async()=>{
  assert.equal(await page.locator('#apps a').count(),4);
  // Comparison-style header is a separate, neutral surface with the same
  // rounded top edge as its card and readable text in both appearances.
- for(const width of [1280,390]){
+ for(const width of [1280,390,320]){
   await page.setViewportSize({width,height:844});
   for(const scheme of ['light','dark']){
    await page.emulateMedia({colorScheme:scheme});await page.waitForFunction(v=>document.documentElement.dataset.theme===v,scheme);
@@ -83,6 +83,11 @@ test('desktop and mobile: choose and confirm a destination directly',async()=>{
    for(const app of ['iwatch','homestead','renfo']){
     const card=page.locator('article.card[data-app='+app+']').first(),row=card.locator(':scope > .row');
     const info=await row.evaluate(e=>{const s=getComputedStyle(e);return {image:s.backgroundImage,header:s.backgroundColor,radius:s.borderTopLeftRadius,bottomRadius:s.borderBottomLeftRadius,body:getComputedStyle(e.closest('.card')).backgroundColor,heading:getComputedStyle(e.querySelector('h2')).color,date:getComputedStyle(e.querySelector('.batch-date')).color}});
+    const inset=width<=680?'16px':'24px';
+    assert.deepEqual(await row.evaluate(e=>{const s=getComputedStyle(e),icon=e.querySelector('.app-icon').getBoundingClientRect();return [s.paddingTop,s.paddingBottom,s.paddingLeft,s.paddingRight,icon.width,icon.height]}),['12px','12px',inset,inset,40,40],'compact header preserves icon and horizontal inset');
+    const footer=card.locator(':scope > .footer');
+    assert.deepEqual(await footer.evaluate(e=>{const s=getComputedStyle(e);return [s.paddingTop,s.paddingBottom,s.paddingLeft,s.paddingRight]}),['12px','12px',inset,inset],'compact footer preserves horizontal inset');
+    await assertMainControlSizes(page);
     assert.equal(info.image,'none');assert.notEqual(info.header,info.body);assert.equal(info.radius,'23px');assert.equal(info.bottomRadius,'0px');
     assert.deepEqual(await card.locator('.screenshot-gallery').evaluate(e=>[getComputedStyle(e).backgroundImage,getComputedStyle(e).paddingTop]),['none','16px']);
     const {data,info:raw}=await sharp(await row.screenshot()).removeAlpha().raw().toBuffer({resolveWithObject:true});

@@ -144,4 +144,6 @@ pills still show their names.
 
 Batch panel headers use a subtle neutral raised band with rounded top corners,
 matching the comparison panel treatment. It applies to incoming and completed batches only;
-preview imagery, status colors, and workflow dialog styling are unchanged.
+header and footer use 12px vertical padding while preserving the 40px app icons,
+44px controls, and responsive horizontal insets. Preview imagery, status colors,
+and workflow dialog styling are unchanged.

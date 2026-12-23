@@ -62,7 +62,8 @@ button:disabled{opacity:.48;cursor:not-allowed}
 .card{background:var(--card);border:1px solid color-mix(in srgb,var(--card) 94%,var(--text));border-radius:var(--radius-card);overflow:hidden;margin:16px 0 24px;box-shadow:none}
 .card .row{padding:20px 24px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
 /* A neutral raised header band, matching the comparison panel treatment. */
-#batches>.card[data-app]>.row{background:color-mix(in srgb,var(--card) 94%,var(--text));border-radius:calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px) 0 0;background-clip:padding-box}
+#batches>.card[data-app]>.row{padding-block:12px;background:color-mix(in srgb,var(--card) 94%,var(--text));border-radius:calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px) 0 0;background-clip:padding-box}
+#batches>.card[data-app]>.footer{padding-block:12px}
 #batches>.card[data-app]>.screenshot-gallery,#batches>.card[data-app]>.incoming-description{padding-top:16px}
 .row p{font-size:.875rem;margin:6px 0 0}
 .badge{font-size:.8125rem;color:var(--text-2);white-space:nowrap;background:color-mix(in srgb,var(--text-2) 9%,var(--card));border-radius:980px;line-height:1.4;display:inline-flex;align-items:center;padding:4px 10px;font-size:.75rem;font-weight:600}

@@ -133,3 +133,7 @@ separate headings without changing their original files or URLs.
 Mobile screenshot rows scroll to the inner card edges while retaining the normal
 16px first/last tile inset and snap alignment. Desktop layout and the loading
 skeleton remain unchanged.
+
+Narrow gallery dropdowns show their current selection as the existing menu
+icon and chevrons; wider layouts keep the text. Accessible names and full
+menu labels remain unchanged.

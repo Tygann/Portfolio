@@ -129,3 +129,15 @@ The All Apps filter uses a neutral rounded tile with four filled squares in the
 desktop selector and mobile picker. Update and gallery dropdowns share a
 responsive label-to-chevron spacing token. Downloads groups the four exports and two comparisons under
 separate headings without changing their original files or URLs.
+
+Mobile screenshot rows scroll to the inner card edges while retaining the normal
+16px first/last tile inset and snap alignment. Desktop layout and the loading
+skeleton remain unchanged.
+
+Narrow gallery dropdowns show their current selection as the existing menu
+icon and chevrons; wider layouts keep the text. Accessible names and full
+menu labels remain unchanged.
+
+The compact app filter follows the same pattern: selected app icon and chevron
+in the trigger, full app names in the popup and accessible name. Desktop app
+pills still show their names.

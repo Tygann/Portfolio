@@ -58,6 +58,16 @@ class ReceiptTests(unittest.TestCase):
         verify_signed_receipt(signed,"b"*64)
         signed["receipt"]["archiveBytes"]+=1
         with self.assertRaises(ValueError):verify_signed_receipt(signed,"b"*64)
+    def test_authenticated_apple_nanosecond_timestamp_receipt_prefix(self):
+        _,run=sample();record=packet();receipt=receipt_fields(record,run,b'native')
+        marker=encode_receipt(receipt);prefix=b'2025-01-02T03:04:05.123456789Z\t'
+        self.assertEqual(parse_receipts([prefix+marker],record,run),receipt)
+        self.assertEqual(parse_receipts([marker,prefix+marker,prefix+marker],record,run),receipt)
+        conflict=receipt.copy();conflict['archiveSha256']='1'*64
+        with self.assertRaises(ValueError):parse_receipts([prefix+marker,prefix+encode_receipt(conflict)],record,run)
+        for invalid in (b'untrusted '+marker,b'2025-01-02T03:04:05.123456789Z '+marker,
+            b'2025-01-02T03:04:05.123Z\t'+marker,prefix+marker+b' untrusted',prefix+MARKER+b'not!base64'):
+            with self.assertRaises(ValueError):parse_receipts([invalid],record,run)
     def test_log_zip_reads_only_expected_members(self):
         b=io.BytesIO()
         with zipfile.ZipFile(b,"w") as z:

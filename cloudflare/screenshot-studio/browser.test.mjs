@@ -73,6 +73,39 @@ test('desktop and mobile: choose and confirm a destination directly',async()=>{
  const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[],assetRequests=new Map();page.on('request',r=>{const u=new URL(r.url());if(u.pathname.startsWith('/api/assets/'))assetRequests.set(u.pathname,(assetRequests.get(u.pathname)||0)+1)});page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  await page.goto('http://127.0.0.1:'+server.address().port);await page.locator('article.card').getByRole('heading',{name:'iWatch',exact:true}).first().waitFor();await page.locator('article.card').getByRole('heading',{name:'Homestead',exact:true}).waitFor();await page.locator('article.card').getByRole('heading',{name:'Renfo',exact:true}).waitFor();
  assert.equal(await page.locator('#apps a').count(),4);
+ // Comparison-style header is a separate, neutral surface with the same
+ // rounded top edge as its card and readable text in both appearances.
+ for(const width of [1280,390,320]){
+  await page.setViewportSize({width,height:844});
+  for(const scheme of ['light','dark']){
+   await page.emulateMedia({colorScheme:scheme});await page.waitForFunction(v=>document.documentElement.dataset.theme===v,scheme);
+   const headerTops=[];
+   for(const app of ['iwatch','homestead','renfo']){
+    const card=page.locator('article.card[data-app='+app+']').first(),row=card.locator(':scope > .row');
+    const info=await row.evaluate(e=>{const s=getComputedStyle(e);return {image:s.backgroundImage,header:s.backgroundColor,radius:s.borderTopLeftRadius,bottomRadius:s.borderBottomLeftRadius,body:getComputedStyle(e.closest('.card')).backgroundColor,heading:getComputedStyle(e.querySelector('h2')).color,date:getComputedStyle(e.querySelector('.batch-date')).color}});
+    const inset=width<=680?'16px':'24px';
+    assert.deepEqual(await row.evaluate(e=>{const s=getComputedStyle(e),icon=e.querySelector('.app-icon').getBoundingClientRect();return [s.paddingTop,s.paddingBottom,s.paddingLeft,s.paddingRight,icon.width,icon.height]}),['12px','12px',inset,inset,40,40],'compact header preserves icon and horizontal inset');
+    const footer=card.locator(':scope > .footer');
+    assert.deepEqual(await footer.evaluate(e=>{const s=getComputedStyle(e);return [s.paddingTop,s.paddingBottom,s.paddingLeft,s.paddingRight]}),['12px','12px',inset,inset],'compact footer preserves horizontal inset');
+    await assertMainControlSizes(page);
+    assert.equal(info.image,'none');assert.notEqual(info.header,info.body);assert.equal(info.radius,'23px');assert.equal(info.bottomRadius,'0px');
+    assert.deepEqual(await card.locator('.screenshot-gallery').evaluate(e=>[getComputedStyle(e).backgroundImage,getComputedStyle(e).paddingTop]),['none','16px']);
+    const {data,info:raw}=await sharp(await row.screenshot()).removeAlpha().raw().toBuffer({resolveWithObject:true});
+    const pixel=(x,y)=>Array.from(data.subarray((y*raw.width+x)*raw.channels,(y*raw.width+x)*raw.channels+3));
+    const center=Math.floor(raw.width/2),top=pixel(center,2),bottom=pixel(center,raw.height-2),body=info.body.match(/[\d.]+/g).slice(0,3).map(Number),corner=pixel(0,0);
+    assert.ok(top.some((v,i)=>Math.abs(v-body[i])>=6),'neutral header differs from body');
+    assert.ok(bottom.every((v,i)=>Math.abs(v-top[i])<=2),'header is a distinct uniform band, not a fading gradient');
+    assert.notDeepEqual(corner,top,'upper corner is clipped rather than painted square');
+    for(const color of [info.heading,info.date]){const a=luminance(color),b=luminance('rgb('+top.join(',')+')');assert.ok((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,'text contrast stays readable on raised surface')}
+    headerTops.push(top.join(','));
+    if(process.env.STUDIO_VISUAL_OUTPUT)await card.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/header-'+app+'-'+scheme+'-'+width+'.png'});
+   }
+   assert.equal(new Set(headerTops).size,1,'all apps use the same neutral surface');
+   assert.ok(await page.locator('.incoming-batch[data-app] > .row').evaluateAll(els=>els.length>0&&els.every(e=>getComputedStyle(e).backgroundColor!==getComputedStyle(e.closest('.card')).backgroundColor)),'incoming batches share the same header');
+  }
+ }
+ await page.emulateMedia({colorScheme:'light'});await page.setViewportSize({width:1280,height:800});
+
  const appearance=page.getByRole('button',{name:'Appearance',exact:true}),appearanceMenu=page.getByRole('menu',{name:'Appearance',exact:true});
  const menuStyle=locator=>locator.evaluate(e=>{const s=getComputedStyle(e);return [s.backgroundColor,s.backdropFilter,s.boxShadow,s.borderRadius,s.borderColor,s.padding]});
  async function assertSharedMenu(locator){assert.deepEqual(await menuStyle(locator),await menuStyle(page.locator('.appearance-menu')))}
@@ -164,7 +197,7 @@ assert.equal(await allIw.getByRole('button',{name:'Approve Batch'}).count(),0);
  assert.equal(await allIw.getByRole('button',{name:'App Store',exact:true}).count(),0);
  assert.equal(await updateTrigger.locator('svg').getAttribute('aria-hidden'),'true');
  // The Update and gallery controls share actual spacing, not merely similar glyphs.
- for(const [width,gap] of [[1280,7],[390,4],[320,4]]){
+ for(const [width,gap] of [[1280,4],[681,4],[680,4],[390,4],[320,4]]){
   await page.setViewportSize({width,height:844});
   const gaps=await allIw.locator('.gallery-toggle,.update-toggle').evaluateAll(buttons=>buttons.map(b=>{const label=b.querySelector('.gallery-selected-icon')&&getComputedStyle(b.querySelector('.gallery-selected-icon')).display!=='none'?b.querySelector('.gallery-selected-icon'):(b.querySelector('.gallery-value')||b.querySelector(':scope > span')),arrow=b.querySelector('.gallery-chevron,.update-chevron'),l=label.getBoundingClientRect(),a=arrow.getBoundingClientRect();return {css:parseFloat(getComputedStyle(b).gap),actual:a.left-l.right,arrow:a.width}}));
   assert.equal(gaps.length,4);assert.ok(gaps.every(g=>g.css===gap&&Math.abs(g.actual-gap)<1&&g.arrow===16),'each dropdown shares its label-to-arrow gap');

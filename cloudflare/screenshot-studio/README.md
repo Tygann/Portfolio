@@ -127,7 +127,7 @@ same row. No cropping or changes to image data.
 
 The All Apps filter uses a neutral rounded tile with four filled squares in the
 desktop selector and mobile picker. Update and gallery dropdowns share a
-responsive label-to-chevron spacing token. Downloads groups the four exports and two comparisons under
+universal 4px label-to-chevron spacing token. Downloads groups the four exports and two comparisons under
 separate headings without changing their original files or URLs.
 
 Mobile screenshot rows scroll to the inner card edges while retaining the normal
@@ -141,3 +141,9 @@ menu labels remain unchanged.
 The compact app filter follows the same pattern: selected app icon and chevron
 in the trigger, full app names in the popup and accessible name. Desktop app
 pills still show their names.
+
+Batch panel headers use a subtle neutral raised band with rounded top corners,
+matching the comparison panel treatment. It applies to incoming and completed batches only;
+header and footer use 12px vertical padding while preserving the 40px app icons,
+44px controls, and responsive horizontal insets. Preview imagery, status colors,
+and workflow dialog styling are unchanged.

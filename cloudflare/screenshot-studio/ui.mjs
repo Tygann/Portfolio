@@ -61,6 +61,12 @@ button:disabled{opacity:.48;cursor:not-allowed}
 .tools{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .card{background:var(--card);border:1px solid color-mix(in srgb,var(--card) 94%,var(--text));border-radius:var(--radius-card);overflow:hidden;margin:16px 0 24px;box-shadow:none}
 .card .row{padding:20px 24px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+/* App-specific header tint only; neither screenshot previews nor controls inherit the accent. */
+#batches>.card[data-app=iwatch]{--batch-header-tint:#4DB2FF}
+#batches>.card[data-app=homestead]{--batch-header-tint:#55B8DE}
+#batches>.card[data-app=renfo]{--batch-header-tint:#C9A227}
+#batches>.card[data-app]>.row{background-image:linear-gradient(180deg,color-mix(in srgb,var(--batch-header-tint) 13%,transparent),transparent)}
+
 .row p{font-size:.875rem;margin:6px 0 0}
 .badge{font-size:.8125rem;color:var(--text-2);white-space:nowrap;background:color-mix(in srgb,var(--text-2) 9%,var(--card));border-radius:980px;line-height:1.4;display:inline-flex;align-items:center;padding:4px 10px;font-size:.75rem;font-weight:600}
 .badge.status-neutral{color:#575D65;background:#EFF0F1}

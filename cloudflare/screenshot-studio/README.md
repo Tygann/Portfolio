@@ -141,3 +141,7 @@ menu labels remain unchanged.
 The compact app filter follows the same pattern: selected app icon and chevron
 in the trigger, full app names in the popup and accessible name. Desktop app
 pills still show their names.
+
+Batch panel headers use a subtle app-specific gradient that fades into the
+existing card background. It applies to incoming and completed batches only;
+preview imagery, status colors, and workflow dialog styling are unchanged.

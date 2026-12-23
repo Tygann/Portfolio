@@ -73,6 +73,32 @@ test('desktop and mobile: choose and confirm a destination directly',async()=>{
  const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[],assetRequests=new Map();page.on('request',r=>{const u=new URL(r.url());if(u.pathname.startsWith('/api/assets/'))assetRequests.set(u.pathname,(assetRequests.get(u.pathname)||0)+1)});page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  await page.goto('http://127.0.0.1:'+server.address().port);await page.locator('article.card').getByRole('heading',{name:'iWatch',exact:true}).first().waitFor();await page.locator('article.card').getByRole('heading',{name:'Homestead',exact:true}).waitFor();await page.locator('article.card').getByRole('heading',{name:'Renfo',exact:true}).waitFor();
  assert.equal(await page.locator('#apps a').count(),4);
+ // Header tint is app-specific, fades to the untouched body, and keeps both
+ // primary and secondary text readable in both themes and screen sizes.
+ for(const width of [1280,390]){
+  await page.setViewportSize({width,height:844});
+  for(const scheme of ['light','dark']){
+   await page.emulateMedia({colorScheme:scheme});await page.waitForFunction(v=>document.documentElement.dataset.theme===v,scheme);
+   const headerTops=[];
+   for(const app of ['iwatch','homestead','renfo']){
+    const card=page.locator('article.card[data-app='+app+']').first(),row=card.locator(':scope > .row');
+    const info=await row.evaluate(e=>({image:getComputedStyle(e).backgroundImage,body:getComputedStyle(e.closest('.card')).backgroundColor,heading:getComputedStyle(e.querySelector('h2')).color,date:getComputedStyle(e.querySelector('.batch-date')).color}));
+    assert.match(info.image,/linear-gradient/);assert.equal(await card.locator('.screenshot-gallery').evaluate(e=>getComputedStyle(e).backgroundImage),'none');
+    const {data,info:raw}=await sharp(await row.screenshot()).removeAlpha().raw().toBuffer({resolveWithObject:true});
+    const pixel=y=>Array.from(data.subarray((y*raw.width+Math.floor(raw.width/2))*raw.channels,(y*raw.width+Math.floor(raw.width/2))*raw.channels+3));
+    const top=pixel(2),bottom=pixel(raw.height-2),body=info.body.match(/[\d.]+/g).slice(0,3).map(Number);
+    assert.ok(top.some((v,i)=>Math.abs(v-body[i])>=6),'header has a visible tint');
+    assert.ok(bottom.every((v,i)=>Math.abs(v-body[i])<=2),'header fades into untinted panel body');
+    for(const color of [info.heading,info.date]){const a=luminance(color),b=luminance('rgb('+top.join(',')+')');assert.ok((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,'text contrast stays readable under tint')}
+    headerTops.push(top.join(','));
+    if(process.env.STUDIO_VISUAL_OUTPUT)await card.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/header-'+app+'-'+scheme+'-'+width+'.png'});
+   }
+   assert.equal(new Set(headerTops).size,3,'each app has its own distinct tint');
+   assert.ok(await page.locator('.incoming-batch[data-app] > .row').evaluateAll(els=>els.length>0&&els.every(e=>getComputedStyle(e).backgroundImage.includes('linear-gradient'))),'incoming batches share the same header');
+  }
+ }
+ await page.emulateMedia({colorScheme:'light'});await page.setViewportSize({width:1280,height:800});
+
  const appearance=page.getByRole('button',{name:'Appearance',exact:true}),appearanceMenu=page.getByRole('menu',{name:'Appearance',exact:true});
  const menuStyle=locator=>locator.evaluate(e=>{const s=getComputedStyle(e);return [s.backgroundColor,s.backdropFilter,s.boxShadow,s.borderRadius,s.borderColor,s.padding]});
  async function assertSharedMenu(locator){assert.deepEqual(await menuStyle(locator),await menuStyle(page.locator('.appearance-menu')))}

@@ -88,3 +88,11 @@ the repository root before bundling. `npm run icons` refreshes all committed
 website and Studio derivatives from the same originals. New screenshot
 marketing resource bundles use the separate explicit fixed-light staging
 helper; old immutable review batches and current resource pins never change.
+
+The Downloads menu reuses the three existing renderer device-symbol PNGs. The
+owner copies the exact verified `Device Symbols/{iphone.gen3,iphone.duo,ipad.gen2}.png`
+from the private resources ZIP into the private bucket at
+`studio/ui/device-symbols/<name>.png`; no native capture or public asset upload
+is needed. The authenticated `/icons/devices/` allowlist serves only those
+three bounded PNGs, tinted by CSS masks in both appearances. Keep the source
+symbol artwork and these copies outside public Git history.

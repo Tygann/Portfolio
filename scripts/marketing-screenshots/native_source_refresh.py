@@ -4,7 +4,7 @@ Only the source SHA changes. No Apple POST or active protected pointer write.
 The result is a single immutable private preflight record for later review.
 """
 import copy,json,os,re,subprocess,tempfile
-from capture_config import result_record,MAX_RESULT
+from capture_config import result_record,MAX_RESULT,active_reference,reviewed_source_intent
 from capture_hosted import Transport,capture_transport
 from native_matrix_preflight import ReadOnlyClient,preflight_path
 from review_batch import BUCKET
@@ -43,10 +43,7 @@ def refresh(client,t,old_id,old_digest,new_id,sources):
     path=preflight_path(new_id)
     require(old_id!=new_id,'source refresh requires fresh discovery identity')
     old=result_record(t,old_id,old_digest);cfg=copy.deepcopy(old['config'])
-    require(isinstance(sources,dict) and set(sources)==set(ROLE_APPEARANCES) and
-            all(isinstance(v,dict) and set(v)=={'mainSha','captureSha'} and
-                all(isinstance(s,str) and SHA.fullmatch(s) for s in v.values()) for v in sources.values()),
-            'exact reviewed main and capture source for every app required')
+    reviewed_source_intent(sources)
     require(any(sources[app]['captureSha']!=cfg['apps'][app][0]['sha'] for app in ROLE_APPEARANCES),'no source changes to refresh')
     require(t.read(f'/{BUCKET}/studio/requests/{new_id}.json',65536,optional=True) is None and
             t.read(f'/{BUCKET}/studio/results/{new_id}/claim.json',16384,optional=True) is None and
@@ -78,7 +75,8 @@ def main():
             ('Tygann/Portfolio','refs/heads/main','workflow_dispatch'),'source refresh only from exact Portfolio main manual workflow')
     raw=os.environ['REVIEWED_SOURCES'].encode();require(len(raw)<=4096,'reviewed source input too large')
     t=Transport(os.environ['MARKETING_R2_WRITER_ACCESS_KEY_ID'],os.environ['MARKETING_R2_WRITER_SECRET_ACCESS_KEY'])
-    refresh(ReadOnlyClient(token_factory()),t,os.environ['ASC_NATIVE_MATRIX_DISCOVERY_ID'],os.environ['ASC_NATIVE_MATRIX_CONFIG_SHA256'],os.environ['DISCOVERY_ID'],json.loads(raw))
+    current=active_reference(t,os.environ);require(current is not None,'source refresh requires verified active reference')
+    refresh(ReadOnlyClient(token_factory()),t,current['discoveryId'],current['configSha256'],os.environ['DISCOVERY_ID'],json.loads(raw))
 
 if __name__=='__main__':
     try:main()

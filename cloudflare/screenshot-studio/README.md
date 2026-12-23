@@ -122,4 +122,5 @@ spacing and icons, and leading reserved checkmarks on selection menus. Desktop
 app filter tabs retain their distinct pill styling.
 
 Mixed Duo galleries preserve folded and unfolded screenshot aspect ratios,
-centering each figure vertically without adding padding or cropping image data.
+centering the images vertically in transparent slots, with all captions on the
+same row. No cropping or changes to image data.

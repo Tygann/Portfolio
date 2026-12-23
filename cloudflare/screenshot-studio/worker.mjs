@@ -117,6 +117,9 @@ export default {async fetch(request,env,ctx){
   if(path==='/api/account')return reply(await resolveOwnerProfile(session.sub,session.profile));
   if(path==='/api/account/avatar'){const avatar=await resolveOwnerAvatar(session.sub);return reply(avatar.bytes,200,avatar.type);}
 
+  // Private copies of the existing marketing device symbols, not public assets.
+  const device=path.match(/^\/icons\/devices\/(iphone\.gen3|iphone\.duo|ipad\.gen2)\.png$/);
+  if(device){const o=await b.get('studio/ui/device-symbols/'+device[1]+'.png');if(!o||o.size<8||o.size>32768)return fail('Icon not found',404);return new Response(o.body,{headers:{...headers,'content-type':'image/png','content-length':String(o.size)}});}
   const icon=path.match(/^\/icons\/(iwatch|homestead|renfo|me)\.png$/);
   if(icon)return reply(await resolveStudioIcon(icon[1]),200,'image/png');
   let smoke=path.match(/^\/api\/smoke\/([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/);

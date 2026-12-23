@@ -115,3 +115,12 @@ For iOS Add to Home Screen, both login and dashboard declare the same 180×180
 opaque Apple touch icon derived from the Studio mark. The exact static PNG is
 public on the configured HTTPS host, alongside the favicon; all account and
 screenshot assets remain private. No service worker or private cache is added.
+
+Studio popup surfaces share Portfolio’s Appearance styling: frosted background
+(with an opaque reduced-transparency alternative), consistent shadows, row
+spacing and icons, and leading reserved checkmarks on selection menus. Desktop
+app filter tabs retain their distinct pill styling.
+
+Mixed Duo galleries preserve folded and unfolded screenshot aspect ratios,
+centering the images vertically in transparent slots, with all captions on the
+same row. No cropping or changes to image data.

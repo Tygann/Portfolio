@@ -25,11 +25,28 @@ const smokeReady=env=>dispatchConfigured(env)&&actionEnabled(env,'smoke')&&!['we
 const smokeMenu='<button id="verifyConnectionButton" type="button"><svg class="menu-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 12l2 2 4-4m6 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/></svg>Verify Connection</button>';
 const smokeControl='<dialog id="connectionDialog" aria-labelledby="connectionTitle"><header class="panel-header"><h2 id="connectionTitle">Verify Connection</h2><button id="closeConnection" class="panel-close" type="button" aria-label="Close Verify Connection" title="Close"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header><div class="panel-body"><p>Check the workflow connection without creating images or publishing anything.</p><div class="tools"><button type="button" id="verifyWorkflow" class="primary">Verify Workflow</button><button type="button" id="refreshSmoke" hidden>Refresh Verification</button></div><p id="connectionMessage" role="status" aria-live="polite"></p><div id="smokeResults" role="status" aria-live="polite"></div></div></dialog>';
 const statusKey=(app,batch)=>'studio/state/'+app+'/'+batch+'/approval.json';
+const deliveryId=(app,batch,sha256,action)=>sha([app,batch,sha256,action].join(':'));
+function completeBatch({files,app}){
+  const count=kind=>files.filter(f=>f.kind===kind).length;
+  return count('store')===15&&count('comparison')===2&&count('website-responsive')===30&&count('website-replacement')===(app==='renfo'?8:10)&&count('zip')===4&&['iphone','duo','ipad'].every(g=>files.filter(f=>f.kind==='store'&&f.gallery===g).map(f=>f.order).sort().join(',')==='1,2,3,4,5');
+}
+function exactApproval(approval,record){return approval?.schemaVersion===1&&['app','batchId','manifestSha256'].every(k=>approval[k]===record[k]);}
 async function workflowResult(bucket,record){
   const base='studio/results/'+record.requestId+'/', fields=['requestId','app','action'];
   const valid=(v,statuses)=>v&&v.schemaVersion===1&&fields.every(k=>v[k]===record[k])&&/^[0-9]{1,30}$/.test(v.runId||'')&&Number.isFinite(Date.parse(v.updatedAt))&&statuses.includes(v.status);
   const claim=await readJSON(bucket,base+'claim.json');if(!valid(claim,['running']))return null;
   const terminal=await readJSON(bucket,base+'terminal.json');return valid(terminal,['complete','failed','blocked'])&&terminal.runId===claim.runId?terminal:claim;
+}
+async function deliveredBatch(bucket,app,batchId,manifestSha256){
+  const statuses=await Promise.all(['website','appstore'].map(async action=>{
+    const requestId=await deliveryId(app,batchId,manifestSha256,action);
+    if(!await bucket.get('studio/results/'+requestId+'/terminal.json'))return false;
+    const record=await readJSON(bucket,'studio/requests/'+requestId+'.json');
+    if(!record||record.schemaVersion!==1||record.status!=='queued'||record.requestId!==requestId||record.app!==app||record.batchId!==batchId||record.manifestSha256!==manifestSha256||record.action!==action)return false;
+    const result=await workflowResult(bucket,record),dispatch=await readJSON(bucket,'studio/dispatch/'+requestId+'.json');
+    return result?.status==='complete'&&(!dispatch?.runId||dispatch.runId===result.runId);
+  }));
+  return {website:statuses[0],appstore:statuses[1]};
 }
 async function queueReply(record,env){
   const previous=await readJSON(env.STUDIO_BUCKET,'studio/dispatch/'+record.requestId+'.json');
@@ -42,8 +59,8 @@ async function requestAction(req,env,ctx) {
   if(req.headers.get('origin')!==new URL(req.url).origin||req.headers.get('content-type')!=='application/json')return fail('Invalid request origin or type',403);
   const raw=await req.text();if(raw.length>2048)return fail('Request too large',413);
   let input;try{input=JSON.parse(raw);}catch{return fail('Invalid JSON',400);}
-  const {app,action,batchId,manifestSha256}=input||{};
-  if(!APPS.includes(app)||!['approve','capture','website','appstore'].includes(action))return fail('Unknown action',400);
+  const {app,action,batchId,manifestSha256,confirmation}=input||{};
+  if(!APPS.includes(app)||!['capture','website','appstore'].includes(action))return fail('Unknown action',400);
   const bucket=env.STUDIO_BUCKET;
   if(action==='capture'){
     const requestId=crypto.randomUUID(), record={schemaVersion:1,requestId,app,action,status:'queued',requestedAt:new Date().toISOString()};
@@ -51,17 +68,15 @@ async function requestAction(req,env,ctx) {
     return queueReply(record,env);
   }
   const loaded=await manifest(bucket,app,batchId);if(!loaded||loaded.manifestSha256!==manifestSha256)return fail('Review the exact batch first',409);
-  const files=loaded.manifest.files;
-  const count=kind=>files.filter(f=>f.kind===kind).length;
-  if(count('store')!==15||count('comparison')!==2||count('website-responsive')!==30||count('website-replacement')!==(app==='renfo'?8:10)||count('zip')!==4||!['iphone','duo','ipad'].every(g=>files.filter(f=>f.kind==='store'&&f.gallery===g).map(f=>f.order).sort().join(',')==='1,2,3,4,5'))return fail('Incomplete batch; cannot approve or deliver',409);
+  if(!completeBatch(loaded.manifest))return fail('Incomplete batch; cannot deliver',409);
+  if(confirmation!==action)return fail('Confirm this exact delivery destination',409);
+  // The destination confirmation also records the exact reviewed manifest for
+  // the existing hosted handoff. There is no separately actionable approval.
+  // Never overwrite historical approvals or dispatch a different destination.
   const approval={schemaVersion:1,app,batchId,manifestSha256,approvedAt:new Date().toISOString()};
-  if(action==='approve'){
-    const result=await bucket.put(statusKey(app,batchId),JSON.stringify(approval),{onlyIf:{etagDoesNotMatch:'*'}});
-    return reply(result?approval:await readJSON(bucket,statusKey(app,batchId)),result?201:200);
-  }
-  const approved=await readJSON(bucket,statusKey(app,batchId));
-  if(!approved||approved.manifestSha256!==manifestSha256)return fail('Approve this exact batch before delivery',409);
-  const requestId=await sha([app,batchId,manifestSha256,action].join(':'));
+  const approved=await bucket.put(statusKey(app,batchId),JSON.stringify(approval),{onlyIf:{etagDoesNotMatch:'*'}});
+  if(!approved&&!exactApproval(await readJSON(bucket,statusKey(app,batchId)),approval))return fail('Exact batch approval no longer matches',409);
+  const requestId=await deliveryId(app,batchId,manifestSha256,action);
   const record={schemaVersion:1,requestId,app,batchId,manifestSha256,action,status:'queued',requestedAt:new Date().toISOString()};
   const key='studio/requests/'+requestId+'.json';const result=await bucket.put(key,JSON.stringify(record),{onlyIf:{etagDoesNotMatch:'*'}});
   return queueReply(result?record:await readJSON(bucket,key),env);
@@ -84,7 +99,7 @@ export default {async fetch(request,env,ctx){
     if(record.action!=='capture'){
       if(!['website','appstore'].includes(record.action)||!HEX.test(record.batchId||'')||!HEX.test(record.manifestSha256||'')||await sha([record.app,record.batchId,record.manifestSha256,record.action].join(':'))!==requestId)return fail('Invalid delivery request',409);
       const approved=await readJSON(b,statusKey(record.app,record.batchId)),loaded=await manifest(b,record.app,record.batchId);
-      if(!approved||approved.manifestSha256!==record.manifestSha256||loaded?.manifestSha256!==record.manifestSha256)return fail('Exact batch approval no longer matches',409);
+      if(!exactApproval(approved,record)||loaded?.manifestSha256!==record.manifestSha256||!completeBatch(loaded.manifest))return fail('Exact batch approval no longer matches',409);
     }
     const result=await retryUnclaimed(env,record,dispatch,runAttempt);
     return reply(result,result.status==='not-retryable'?409:202);
@@ -107,7 +122,7 @@ export default {async fetch(request,env,ctx){
   let smoke=path.match(/^\/api\/smoke\/([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/);
   if(smoke){const id=smoke[1],dispatch=await readJSON(b,'studio/smoke/'+id+'/dispatch.json'),result=await readJSON(b,'studio/smoke/'+id+'/result.json');if(!dispatch||dispatch.requestId!==id)return fail('Smoke request not found',404);const verified=result?.requestId===id&&result.runId===dispatch.runId&&result.status==='verified'?result:null;const workflow=verified?null:await runStatusReader(env)(dispatch);return reply({dispatch,result:verified,workflow});}
   let m=path.match(/^\/api\/batches\/(iwatch|homestead|renfo)$/);
-  if(m){const app=m[1], keys=await listKeys(b,'studio/batches/'+app+'/');const ids=keys.map(k=>k.match(/^studio\/batches\/[^/]+\/([0-9a-f]{64})\/manifest\.json$/)?.[1]).filter(Boolean);const batches=[];for(const id of ids){const v=await manifest(b,app,id);if(v)batches.push({...v.manifest,manifestSha256:v.manifestSha256,approved:!!await readJSON(b,statusKey(app,id))});}batches.sort((a,c)=>c.createdAt.localeCompare(a.createdAt));return reply({app,batches});}
+  if(m){const app=m[1], keys=await listKeys(b,'studio/batches/'+app+'/');const ids=keys.map(k=>k.match(/^studio\/batches\/[^/]+\/([0-9a-f]{64})\/manifest\.json$/)?.[1]).filter(Boolean);const batches=[];for(const id of ids){const v=await manifest(b,app,id);if(v)batches.push({...v.manifest,manifestSha256:v.manifestSha256,ready:completeBatch(v.manifest),delivered:await deliveredBatch(b,app,id,v.manifestSha256)});}batches.sort((a,c)=>c.createdAt.localeCompare(a.createdAt));return reply({app,batches});}
   m=path.match(/^\/api\/manifests\/([^/]+)\/([^/]+)$/);
   if(m){const v=await manifest(b,m[1],m[2]);return v?reply({...v,approval:await readJSON(b,statusKey(m[1],m[2]))}):fail('Batch not found',404);}
   m=path.match(/^\/api\/assets\/([^/]+)\/([^/]+)\/(.+)$/);

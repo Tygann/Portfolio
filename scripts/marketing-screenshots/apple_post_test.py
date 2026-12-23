@@ -50,6 +50,11 @@ def identity(record,run):
     if "fixtureSha256" in r:
         require(HEX.fullmatch(r["fixtureSha256"]),"invalid pinned fixture")
         fields["fixtureSha256"]=r["fixtureSha256"]
+    if r.get("postTestHost") is not None:
+        from stable_host import validate_host
+        require("macOSBuild" not in record,"proof and production host identities cannot mix")
+        fields["macOSBuild"]=validate_host(r)["build"]
+        require(("fixtureSha256" in fields)==(record["app"] in ("iwatch","renfo")),"native fixture identity mismatch")
     if "macOSBuild" in record:
         require(isinstance(record["macOSBuild"],str) and re.fullmatch(r"[0-9]{2}[A-Z][0-9]{2,4}",record["macOSBuild"]) and record["app"]=="iwatch" and r["role"]=="ipad" and r["appearance"]=="dark"
                 and record.get("proofWorkflowId")==r["workflowId"] and record.get("proofProductId")==r["productId"],
@@ -311,7 +316,7 @@ def receive_all(client,t,config,record,runs,workspace):
     output=workspace/"captures"/app;require(not output.exists(),"never overwrite native captures")
     verified=[]
     for run in runs:
-        v=verify_post_run(client,run,require_complete=True);require(v is not None,"Apple test still pending");verified.append(v)
+        v=verify_post_run(client,run,require_complete=True);require(v is not None,"Apple test still pending");require(v==run,"Apple ready run identity changed");verified.append(v)
     with tempfile.TemporaryDirectory(dir=workspace,prefix=".apple-native-") as td:
         tmp=Path(td)
         for index,run in enumerate(verified):

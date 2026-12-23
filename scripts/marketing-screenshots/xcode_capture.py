@@ -143,7 +143,12 @@ def workflow_snapshot(client, app, row, *, proof_macos_identity=None):
     require(any((r.get("runtimeIdentifier"),r.get("runtimeName"))==(RUNTIME,RUNTIME_NAME)
                 for r in catalog.get("availableRuntimes",[])),"pinned runtime is unavailable for selected device")
     # Fingerprint the exact action and all non-sensitive workflow settings; no raw environment values logged.
-    snap_hash=hashv({"product":row["productId"],"repository":rid,"attributes":a,"xcodeVersion":relation(w,"xcodeVersion"),"macOsVersion":relation(w,"macOsVersion") if proof_macos_identity is None else proof_macos_identity(w)})
+    if row.get("postTestHost") is not None:
+        require(proof_macos_identity is None,"production and proof host policies cannot be mixed")
+        from stable_host import verify_host
+        macos=verify_host(client,row,response)
+    else:macos=relation(w,"macOsVersion") if proof_macos_identity is None else proof_macos_identity(w)
+    snap_hash=hashv({"product":row["productId"],"repository":rid,"attributes":a,"xcodeVersion":relation(w,"xcodeVersion"),"macOsVersion":macos})
     require(snap_hash==row["workflowFingerprint"],"workflow changed since manual no-post-actions verification")
     refs=client.list(f"/v1/scmRepositories/{rid}/gitReferences")
     ref=singleton([x for x in refs if x["attributes"]["canonicalName"]=="refs/heads/"+row["branch"] and

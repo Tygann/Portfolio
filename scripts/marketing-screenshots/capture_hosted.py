@@ -14,6 +14,8 @@ from xcode_capture import (CloudClient, token_factory, config_rows, plan, start,
                            import_all, match_run, require, hashv, canonical, ROLE_APPEARANCES, unpack_result)
 from studio import DEVICES, build_profiles, validate_capture, run as render
 from package_review import package
+from apple_post_test import validate_post_policy, wait_post, verify_post_run, receive_all, verify_all_receipts
+from stable_host import validate_host
 import hashlib
 import zipfile
 import stat
@@ -50,6 +52,18 @@ class Transport:
         if not self.create(path,data):
             require(self.read(path,len(data))==data,"immutable object differs")
 
+def capture_transport(config,app):
+    rows=config_rows(config,app)
+    if validate_post_policy(config,app):
+        for row in rows:validate_host(row)
+        if app in ("iwatch","renfo"):
+            fixture=[row.get("fixtureSha256","") for row in rows]
+            require(all(isinstance(x,str) and re.fullmatch(r"[a-f0-9]{64}",x) for x in fixture) and len(set(fixture))==1,"native matrix must pin one identical fixture hash")
+        else:require(all("fixtureSha256" not in row for row in rows),"unexpected external fixture for synthetic matrix")
+        return "post-test"
+    require(not any("postTestHost" in row for row in rows),"post-test host rows require explicit transport opt-in")
+    return "xcresult"
+
 def context():
     require(os.environ.get("GITHUB_REPOSITORY")=="Tygann/Portfolio" and os.environ.get("GITHUB_REF")=="refs/heads/main"
             and os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch","capture only runs in Portfolio main dispatch")
@@ -57,7 +71,7 @@ def context():
     rid=os.environ["REQUEST_ID"];record=load_request(transport.read,rid)
     require(record["action"]=="capture","not an owner capture request")
     config=json.loads(os.environ["ASC_CAPTURE_CONFIG"])
-    config_rows(config,record["app"])
+    capture_transport(config,record["app"])
     return transport,record,config,os.environ["GITHUB_RUN_ID"]
 
 def envelope(record,config,runs):
@@ -164,7 +178,10 @@ def recover(t,record,config,runid,original,client,after=""):
     marker,started,ready=recovery_evidence(t,record,config,runid,original)
     # Only authenticated GET operations; the original Apple runs must already
     # be successful and the exact action/artifact identity must still match.
-    require([match_run(client,r) for r in started]==ready,"original Apple artifacts no longer match the ready journal")
+    if capture_transport(config,record["app"])=="post-test":
+        require([verify_post_run(client,r,require_complete=True) for r in started]==ready,"original Apple runs no longer match ready journal")
+    else:
+        require([match_run(client,r) for r in started]==ready,"original Apple artifacts no longer match the ready journal")
     rid=record["requestId"];chain=recovery_chain(t,record,config,original)
     if after:
         require(after!=runid and re.fullmatch(r"[0-9]{1,30}",after) and len(chain)>0 and len(chain)<8,"invalid recovery successor")
@@ -191,7 +208,7 @@ def recovery_owner(t,record,config,runid,original,after=""):
     return original
 
 def dispatch(t,record,config,runid,execute,client):
-    app=record["app"];rid=record["requestId"]
+    app=record["app"];rid=record["requestId"];transport=capture_transport(config,app)
     if not execute:
         plan(client,config,app)
         print("Verified test-only capture plan. No Apple run started.")
@@ -208,7 +225,7 @@ def dispatch(t,record,config,runid,execute,client):
         last=t.read(capture_path(rid,f"started-{len(ROLE_APPEARANCES[app])}.json"),65536,optional=True)
         require(last is not None,"partial dispatch journal; inspect existing Apple runs before taking any action")
         runs=parse_journal(last,record,config)
-    ready=wait_all(client,runs)
+    ready=wait_post(client,t,record,runs) if transport=="post-test" else wait_all(client,runs)
     t.exact(capture_path(rid,"ready.json"),canonical(envelope(record,config,ready)))
     print("Apple matrix passed. Native artifact import pending.")
 
@@ -270,6 +287,10 @@ def main():
     mode=os.environ["CAPTURE_PHASE"];rid=record["requestId"];app=record["app"]
     original=os.environ.get("RECOVER_FROM_RUN","");after=os.environ.get("RECOVER_AFTER_RUN","")
     require(not after or bool(original),"recovery successor requires original capture run")
+    transport=capture_transport(config,app)
+    if mode=="transport":
+        print(transport);return
+    require(os.environ.get("EXPECTED_CAPTURE_TRANSPORT")==transport,"capture transport changed after selection")
     if original:
         require(os.environ.get("EXECUTE")=="true","explicit capture recovery required")
         if mode=="dispatch":
@@ -283,10 +304,16 @@ def main():
         ws=Path(td)
         if mode=="import":
             ready=parse_journal(t.read(capture_path(rid,"ready.json"),65536),record,config)
-            native=import_all(CloudClient(token_factory()),config,app,ready,ws)
+            if transport=="post-test":
+                native=receive_all(CloudClient(token_factory()),t,config,record,ready,ws)
+                verify_all_receipts(t,record,ready)
+            else:native=import_all(CloudClient(token_factory()),config,app,ready,ws)
             upload_native(t,rid,app,native)
             print("Validated native files transferred privately; render pending.")
         elif mode=="render":
+            if transport=="post-test":
+                ready=parse_journal(t.read(capture_path(rid,"ready.json"),65536),record,config)
+                verify_all_receipts(t,record,ready)
             download_native(t,rid,app,ws/"captures"/app)
             resource_bundle(t,config,ws)
             render(SimpleNamespace(workspace=ws,app=app,name="review"))

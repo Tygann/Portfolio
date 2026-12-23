@@ -82,6 +82,7 @@ def request(path,key,secret,payload=None):
     capture=r'[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}'
     allowed=allowed or re.fullmatch(rf'/{BUCKET}/studio/smoke/{capture}/result\.json',path) or re.fullmatch(rf'/{BUCKET}/studio/captures/{capture}/(?:started-[0-5]\.json|ready\.json|recovery\.json|recovery-after-[0-9]{{1,30}}\.json|native/manifest\.json|native/(?:iphone|duo-outer|duo-inner|ipad)/(?:capture\.json|(?:dark|light)/[a-z-]+\.png))',path) or re.fullmatch(rf'/{BUCKET}/studio/resources/[a-f0-9]{{64}}\.zip',path)
     apple_run=r'[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}'
+    allowed=allowed or re.fullmatch(rf'/{BUCKET}/studio/preflight/{capture}/result\.json',path)
     allowed=allowed or re.fullmatch(rf'/{BUCKET}/studio/leases/{apple_run}\.json',path) or re.fullmatch(rf'/{BUCKET}/studio/captures/{capture}/(?:apple-native/{apple_run}\.zip|receipts/{apple_run}\.json)',path) or re.fullmatch(rf'/{BUCKET}/studio/native-proof/{capture}/(?:claim|started|result)\.json',path)
     if not allowed or not re.fullmatch(r'[a-zA-Z0-9]{32}',key) or not re.fullmatch(r'[a-zA-Z0-9]{64}',secret):raise ValueError('Invalid scoped credentials or path')
     now=datetime.now(timezone.utc);date=now.strftime('%Y%m%d');stamp=now.strftime('%Y%m%dT%H%M%SZ');scope=f'{date}/auto/s3/aws4_request';method='GET' if payload is None else 'PUT';body=digest(payload or b'')

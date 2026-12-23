@@ -135,7 +135,7 @@ class HostedTests(unittest.TestCase):
         workflow=(Path(__file__).resolve().parents[3]/".github/workflows/screenshot-studio.yml").read_text()
         for job,dependency in (("capture-import","capture"),("capture-render","capture-import")):
             block=re.split(r"\n  [a-z-]+:\n",workflow.split(f"  {job}:\n",1)[1])[0]
-            self.assertRegex(block,rf"(?m)^    needs: {dependency}$")
+            self.assertRegex(block,rf"(?m)^    needs: {dependency}$" if job=="capture-import" else r"(?m)^    needs: \[capture, capture-import\]$")
             self.assertRegex(block,r"(?m)^    if: inputs.execute && success\(\)$")
             self.assertIn("environment: marketing-fixtures",block)
             self.assertIn('ENABLE: ${{ vars.ASC_CAPTURE_ENABLED }}',block)

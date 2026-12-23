@@ -197,7 +197,7 @@ assert.equal(await allIw.getByRole('button',{name:'Approve Batch'}).count(),0);
  assert.equal(await allIw.getByRole('button',{name:'App Store',exact:true}).count(),0);
  assert.equal(await updateTrigger.locator('svg').getAttribute('aria-hidden'),'true');
  // The Update and gallery controls share actual spacing, not merely similar glyphs.
- for(const [width,gap] of [[1280,7],[390,4],[320,4]]){
+ for(const [width,gap] of [[1280,4],[681,4],[680,4],[390,4],[320,4]]){
   await page.setViewportSize({width,height:844});
   const gaps=await allIw.locator('.gallery-toggle,.update-toggle').evaluateAll(buttons=>buttons.map(b=>{const label=b.querySelector('.gallery-selected-icon')&&getComputedStyle(b.querySelector('.gallery-selected-icon')).display!=='none'?b.querySelector('.gallery-selected-icon'):(b.querySelector('.gallery-value')||b.querySelector(':scope > span')),arrow=b.querySelector('.gallery-chevron,.update-chevron'),l=label.getBoundingClientRect(),a=arrow.getBoundingClientRect();return {css:parseFloat(getComputedStyle(b).gap),actual:a.left-l.right,arrow:a.width}}));
   assert.equal(gaps.length,4);assert.ok(gaps.every(g=>g.css===gap&&Math.abs(g.actual-gap)<1&&g.arrow===16),'each dropdown shares its label-to-arrow gap');

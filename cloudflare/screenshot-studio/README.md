@@ -127,7 +127,7 @@ same row. No cropping or changes to image data.
 
 The All Apps filter uses a neutral rounded tile with four filled squares in the
 desktop selector and mobile picker. Update and gallery dropdowns share a
-responsive label-to-chevron spacing token. Downloads groups the four exports and two comparisons under
+universal 4px label-to-chevron spacing token. Downloads groups the four exports and two comparisons under
 separate headings without changing their original files or URLs.
 
 Mobile screenshot rows scroll to the inner card edges while retaining the normal

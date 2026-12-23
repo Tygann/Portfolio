@@ -8,7 +8,7 @@ HEX=re.compile(r'[a-f0-9]{64}')
 DISCOVERY=re.compile(r'[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}')
 MAX_RESULT=65536
 
-def result_config(t,rid,digest):
+def result_record(t,rid,digest):
     require(isinstance(rid,str) and DISCOVERY.fullmatch(rid) and isinstance(digest,str) and HEX.fullmatch(digest),'invalid protected matrix reference')
     raw=t.read(f'/{BUCKET}/studio/preflight/{rid}/result.json',MAX_RESULT)
     require(0<len(raw)<=MAX_RESULT,'invalid native matrix preflight result size')
@@ -30,7 +30,10 @@ def result_config(t,rid,digest):
     require(isinstance(refs,list) and len(refs)==13 and all(isinstance(r,dict) and set(r)=={'app','role','appearance','sourceRefId'}
         and isinstance(r['sourceRefId'],str) and UUID.fullmatch(r['sourceRefId']) for r in refs)
         and {(r['app'],r['role'],r['appearance']) for r in refs}==expected,'native preflight source ref matrix mismatch')
-    return cfg
+    return value
+
+def result_config(t,rid,digest):
+    return result_record(t,rid,digest)['config']
 
 def original_config_hash(t,record):
     rid=record['requestId']

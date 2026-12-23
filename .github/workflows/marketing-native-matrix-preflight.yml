@@ -2,6 +2,15 @@ name: Verify private native capture matrix
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: Full attestation or source-only refresh (no Apple builds)
+        type: choice
+        options: [discovery, source-refresh]
+        default: discovery
+      reviewed_sources:
+        description: Source-refresh only, JSON of exact public mainSha and captureSha per app
+        type: string
+        required: false
       discovery_id:
         description: Unique private discovery UUID (not a Studio request)
         required: true
@@ -24,8 +33,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Require unambiguous read-only discovery mode
+        env:
+          MODE: ${{ inputs.mode }}
+          REVIEWED_SOURCES: ${{ inputs.reviewed_sources }}
+        run: |
+          case "$MODE" in
+            discovery) test -z "$REVIEWED_SOURCES" ;;
+            source-refresh) test -n "$REVIEWED_SOURCES" ;;
+            *) exit 65 ;;
+          esac
       - run: python -m pip install -r scripts/marketing-screenshots/requirements.txt 'PyJWT[crypto]==2.10.1'
       - name: Verify all current workflows and historical log metadata without starting builds
+        if: inputs.mode == 'discovery' && inputs.reviewed_sources == ''
         env:
           DISCOVERY_ID: ${{ inputs.discovery_id }}
           ASC_NATIVE_MATRIX_DISCOVERY_CONFIG: ${{ secrets.ASC_NATIVE_MATRIX_DISCOVERY_CONFIG }}
@@ -35,3 +55,16 @@ jobs:
           MARKETING_R2_WRITER_ACCESS_KEY_ID: ${{ secrets.MARKETING_R2_WRITER_ACCESS_KEY_ID }}
           MARKETING_R2_WRITER_SECRET_ACCESS_KEY: ${{ secrets.MARKETING_R2_WRITER_SECRET_ACCESS_KEY }}
         run: python scripts/marketing-screenshots/native_matrix_preflight.py
+      - name: Verify unchanged workflows and reviewed source ancestry without starting builds
+        if: inputs.mode == 'source-refresh'
+        env:
+          DISCOVERY_ID: ${{ inputs.discovery_id }}
+          REVIEWED_SOURCES: ${{ inputs.reviewed_sources }}
+          ASC_NATIVE_MATRIX_DISCOVERY_ID: ${{ vars.ASC_NATIVE_MATRIX_DISCOVERY_ID }}
+          ASC_NATIVE_MATRIX_CONFIG_SHA256: ${{ vars.ASC_NATIVE_MATRIX_CONFIG_SHA256 }}
+          ASC_KEY_ID: ${{ secrets.ASC_CAPTURE_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_CAPTURE_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_CAPTURE_PRIVATE_KEY }}
+          MARKETING_R2_WRITER_ACCESS_KEY_ID: ${{ secrets.MARKETING_R2_WRITER_ACCESS_KEY_ID }}
+          MARKETING_R2_WRITER_SECRET_ACCESS_KEY: ${{ secrets.MARKETING_R2_WRITER_SECRET_ACCESS_KEY }}
+        run: python scripts/marketing-screenshots/native_source_refresh.py

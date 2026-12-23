@@ -108,5 +108,10 @@ exports use the selected iPhone, Duo or iPad gallery, with no invented device
 or appearance variants. Images are loaded only for the selected gallery and
 use the existing authenticated, manifest-scoped asset endpoint. A dialog
 supports previous/next, keyboard arrows, swipe, Escape and backdrop dismissal.
-Both original comparison JPEGs remain downloadable under Downloads; metadata,
+Both original comparison JPEGs remain downloadable under the Comparisons group in Downloads. Gallery selectors reuse the same icon-row popup styling with radio selection, keyboard navigation, and outside dismissal; metadata,
 stored assets, delivery confirmations and capture workflows are unchanged.
+
+For iOS Add to Home Screen, both login and dashboard declare the same 180×180
+opaque Apple touch icon derived from the Studio mark. The exact static PNG is
+public on the configured HTTPS host, alongside the favicon; all account and
+screenshot assets remain private. No service worker or private cache is added.

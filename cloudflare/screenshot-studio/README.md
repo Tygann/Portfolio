@@ -124,3 +124,7 @@ app filter tabs retain their distinct pill styling.
 Mixed Duo galleries preserve folded and unfolded screenshot aspect ratios,
 centering the images vertically in transparent slots, with all captions on the
 same row. No cropping or changes to image data.
+
+The All Apps filter uses a neutral grid symbol in the desktop selector and
+mobile picker, and Downloads groups the four exports and two comparisons under
+separate headings without changing their original files or URLs.

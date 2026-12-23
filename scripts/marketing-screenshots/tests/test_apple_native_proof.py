@@ -274,6 +274,13 @@ class ProofTests(unittest.TestCase):
   with patch('apple_native_proof.verify_remote_head'),patch('apple_native_proof.workflow_snapshot',return_value=REF),patch('apple_native_proof.wait_post',side_effect=ValueError('no lease')):
    with self.assertRaisesRegex(ValueError,'no lease'):run_proof(t,c,CONFIG,RID,'123',True)
   self.assertNotIn(proof_path(RID,'result'),t.objects)
+ def test_recovery_diagnostics_only_expose_fixed_safe_categories(self):
+  private='private signed URL or secret'
+  self.assertEqual(safe_recovery_reason(ValueError('expected authenticated Apple log member missing')),'expected authenticated Apple log member missing')
+  self.assertEqual(safe_recovery_reason(ValueError(private)),'unrecognized validation failure')
+  self.assertEqual(safe_recovery_reason(KeyError(private)),'missing or incompatible response field')
+  self.assertEqual(safe_recovery_reason(RuntimeError(private)),'unexpected runtime error')
+  self.assertNotIn(private,safe_recovery_reason(ValueError(private)))
  def test_existing_proof_recovery_never_prepares_or_posts_or_issues_lease(self):
   t=Memory();c=Mock();marker={'schemaVersion':1,'proofId':RID,'githubRunId':'123','configSha256':hashv(CONFIG)}
   run={'row':ROW,'sourceRefId':REF,'runId':RUN};ready={**run,'actionId':REF,'buildNumber':191}

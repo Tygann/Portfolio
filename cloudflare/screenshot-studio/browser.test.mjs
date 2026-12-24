@@ -249,6 +249,11 @@ assert.equal(await allIw.getByRole('button',{name:'Approve Batch'}).count(),0);
  await page.getByRole('link',{name:'Homestead',exact:true}).click();await page.locator('#batches[aria-busy=false]').waitFor();
  assert.equal(await page.locator('article.card .row h2').first().innerText(),'Homestead');assert.match(await page.locator('#status').innerText(),/Could not refresh batches/);
  await page.unroute('**/api/batches/homestead');
+ await page.getByRole('button',{name:'Retry Loading Batches'}).click();await page.locator('#batches[aria-busy=false]').waitFor();assert.equal(await page.locator('#status').textContent(),'');assert.equal(await page.locator('article.card .row h2').first().innerText(),'Homestead');
+ // First-load failure has a reachable recovery action, not a blank page.
+ await page.route('**/api/batches/homestead',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Studio operation failed'})}));await page.reload();await page.getByRole('button',{name:'Retry Loading Batches'}).waitFor();assert.equal(await page.getByText('Loading batches…',{exact:true}).count(),0);
+ await page.route('**/api/requests?app=homestead',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Temporary workflow status error'})}));await page.getByRole('button',{name:'More Actions'}).click();await page.getByRole('button',{name:'Workflow Status',exact:true}).click();const firstErrorDialog=page.getByRole('dialog',{name:'Workflow Status'});await firstErrorDialog.getByRole('button',{name:'Retry Loading Workflow Status'}).waitFor();assert.equal(await firstErrorDialog.getByText('Loading workflow status…',{exact:true}).count(),0);await page.unroute('**/api/requests?app=homestead');await firstErrorDialog.getByRole('button',{name:'Retry Loading Workflow Status'}).click();await firstErrorDialog.getByText('No workflow requests yet.').waitFor();await firstErrorDialog.getByRole('button',{name:'Close Workflow Status'}).click();
+ await page.unroute('**/api/batches/homestead');await page.getByRole('button',{name:'Retry Loading Batches'}).click();await page.locator('article.card[data-app=homestead]').waitFor();await page.locator('#batches[aria-busy=false]').waitFor();assert.equal(await page.locator('#status').textContent(),'');
  await page.getByRole('link',{name:'All',exact:true}).click();await page.locator('#batches[aria-busy=false]').waitFor();
 
  assert.equal(await page.getByRole('heading',{name:'Batches'}).count(),1);assert.equal(await page.locator('h1.sr-only').count(),1);assert.equal(await page.locator('.intro #apps').count(),1);assert.equal(await page.locator('.intro .title-tools').count(),1);assert.ok((await page.locator('#moreButton').boundingBox()).x<(await page.locator('#capture').boundingBox()).x);
@@ -316,7 +321,8 @@ assert.equal(await allIw.getByRole('button',{name:'Approve Batch'}).count(),0);
  await more.click();await page.getByRole('button',{name:'Workflow Status',exact:true}).click();
  await workflows.getByRole('heading',{name:'Renfo'}).waitFor();await workflows.getByText(/Could not refresh workflow status/).waitFor();
  assert.equal(await workflows.getByRole('heading',{name:'iWatch'}).count(),2);
- await workflows.getByRole('button',{name:'Close Workflow Status'}).click();await page.unroute('**/api/requests');
+ await page.unroute('**/api/requests');await workflows.getByRole('button',{name:'Retry Loading Workflow Status'}).click();await workflows.locator('#requests[aria-busy=false]').waitFor();assert.equal(await workflows.locator('#workflowMessage').textContent(),'');assert.equal(await workflows.getByRole('heading',{name:'iWatch'}).count(),2);
+ await workflows.getByRole('button',{name:'Close Workflow Status'}).click();
  // An older All response must not overwrite a reopened app-scoped dialog.
  let staleRelease,staleFinish;const staleGate=new Promise(r=>{staleRelease=r}),staleDone=new Promise(r=>{staleFinish=r});let staleObserved=false;
  await page.route('**/api/requests',async route=>{if(route.request().method()!=='GET')return route.continue();staleObserved=true;await staleGate;try{await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({requests:[{app:'renfo',action:'capture',requestedAt:'2026-12-22T09:00:00Z',status:'queued'}]})})}finally{staleFinish()}});
@@ -414,7 +420,7 @@ assert.equal(await allIw.getByRole('button',{name:'Approve Batch'}).count(),0);
  assert.equal(await page.locator('article.card .download-separator').count(),0);const mobileDownloads=await page.locator('article.card .downloads').boundingBox(),mobileControls=await page.locator('article.card .delivery-controls').boundingBox();assert.ok(Math.abs(mobileControls.y-mobileDownloads.y)<=4||Math.abs((await page.getByRole('button',{name:'Update',exact:true}).boundingBox()).y-mobileDownloads.y)<=4);assert.equal(await page.locator('article.card .downloads').getByRole('button',{name:'Downloads',exact:true}).count(),1);assert.deepEqual(errors,[]);
  // Mock an explicitly configured capture-ready page only. Every POST is intercepted before the Worker can see it.
  const sent=[];
- await page.route('**/api/requests',async route=>{if(route.request().method()!=='POST')return route.continue();sent.push(route.request().postDataJSON());return route.fulfill({status:202,contentType:'application/json',body:JSON.stringify({dispatchStatus:'dispatched'})})});
+ await page.route('**/api/requests',async route=>{if(route.request().method()!=='POST')return route.continue();const payload=route.request().postDataJSON();sent.push(payload);return route.fulfill({status:202,contentType:'application/json',body:JSON.stringify({...payload,requestId:payload.requestId||'a'.repeat(64),dispatchStatus:'dispatched'})})});
  Object.assign(env,{STUDIO_DISPATCH_ENABLED:'true',STUDIO_CAPTURE_EXECUTE_ENABLED:'true',STUDIO_WEBSITE_EXECUTE_ENABLED:'true',STUDIO_APPSTORE_EXECUTE_ENABLED:'false',DISPATCH_APP_ID:'123',DISPATCH_INSTALLATION_ID:'456',DISPATCH_PRIVATE_KEY_PKCS8:'x'.repeat(1001)});
  await page.getByRole('button',{name:'Filter apps: Homestead'}).click();await page.getByRole('link',{name:'All Apps',exact:true}).click();await page.reload();await page.locator('article.card').getByRole('heading',{name:'iWatch',exact:true}).first().waitFor();
  const approved=page.locator('article.card[data-app=homestead]');await approved.locator('.status-success').waitFor();assert.equal(await approved.getByRole('button',{name:'Approve Batch'}).count(),0);
@@ -423,7 +429,7 @@ assert.equal(await allIw.getByRole('button',{name:'Approve Batch'}).count(),0);
  assert.equal(await approved.locator('.update-links button').filter({hasText:/^Website$/}).isDisabled(),false);assert.equal(await approved.locator('.update-links button').filter({hasText:/^App Store$/}).isDisabled(),true);assert.equal(await approved.getByText('App Store staging setup is still being verified.',{exact:true}).count(),1);
  const approvedId=await approved.getAttribute('data-batch-id'),manifest=map.get('studio/batches/homestead/'+approvedId+'/manifest.json'),approvedSha=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(manifest))).toString('hex');
  page.removeAllListeners('dialog');let confirmationText='';page.once('dialog',async d=>{confirmationText=d.message();await d.dismiss()});await approved.getByRole('button',{name:'Update',exact:true}).click();await approved.getByRole('button',{name:'Website',exact:true}).click();assert.match(confirmationText,/Publish.*Homestead.*live site/);assert.deepEqual(sent,[]);page.on('dialog',d=>d.accept());
- await approved.getByRole('button',{name:'Update',exact:true}).click();await approved.getByRole('button',{name:'Website',exact:true}).click();await page.locator('#batches[aria-busy=false]').waitFor();assert.deepEqual(sent,[{app:'homestead',action:'website',batchId:approvedId,manifestSha256:approvedSha,confirmation:'website'}]);
+ await approved.getByRole('button',{name:'Update',exact:true}).click();await approved.getByRole('button',{name:'Website',exact:true}).click();await page.locator('#batches[aria-busy=false]').waitFor();assert.deepEqual(sent,[{app:'homestead',action:'website',batchId:approvedId,manifestSha256:approvedSha,confirmation:'website'}]);await approved.getByText(/Website: a workflow request already exists/).waitFor();assert.equal(await approved.locator('.update-links button').filter({hasText:/^Website$/}).isDisabled(),true);
  env.STUDIO_APPSTORE_EXECUTE_ENABLED='true';await page.reload();await approved.locator('.status-success').waitFor();assert.equal(await approved.locator('.update-links button').filter({hasText:/^App Store$/}).isDisabled(),false);for(const width of [1280,390,320]){await page.setViewportSize({width,height:844});for(const scheme of ['light','dark']){await page.emulateMedia({colorScheme:scheme});await assertMainControlSizes(page)}assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)}await page.setViewportSize({width:390,height:844});await page.emulateMedia({colorScheme:'light'});assert.equal(await approved.getByText(/setup is still being verified/).count(),0);assert.equal(await approved.locator('.downloads .download').count(),6);
  await approved.getByRole('button',{name:'Update',exact:true}).click();const updatePanel=await approved.locator('.update-links').boundingBox(),updateBox=await update.boundingBox(),batchBox=await approved.boundingBox();assert.ok(updatePanel.x>=batchBox.x&&updatePanel.x+updatePanel.width<=batchBox.x+batchBox.width&&updatePanel.y+updatePanel.height<=updateBox.y);assert.deepEqual(await approved.locator('.update-links button').allTextContents(),['App Store','Website']);
  if(process.env.STUDIO_VISUAL_OUTPUT)await approved.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/update-menu-mobile.png'});
@@ -431,15 +437,23 @@ assert.equal(await allIw.getByRole('button',{name:'Approve Batch'}).count(),0);
  if(process.env.STUDIO_VISUAL_OUTPUT)await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/approved-ready.png',fullPage:true});
  // Verified receipts, not approval records or a successful dispatch, drive historical badges.
  const deliveryKeys=[];
- for(const [action,label] of [['website','Website Published'],['appstore','Delivered']]){
+ for(const [action,label] of [['website','Previously Published'],['appstore','Previously Delivered']]){
    const requestId=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(['homestead',approvedId,approvedSha,action].join(':')))).toString('hex');
    const requestedAt='2026-12-22T10:00:00Z',record={schemaVersion:1,requestId,app:'homestead',batchId:approvedId,manifestSha256:approvedSha,action,status:'queued',requestedAt},claim={schemaVersion:1,requestId,app:'homestead',action,runId:'1234',status:'running',updatedAt:requestedAt};
    for(const [key,value] of [['studio/requests/'+requestId+'.json',record],['studio/results/'+requestId+'/claim.json',claim],['studio/results/'+requestId+'/terminal.json',{...claim,status:'complete'}]]){map.set(key,JSON.stringify(value));deliveryKeys.push(key)}
    await page.reload();await approved.locator('.row .badge').filter({hasText:new RegExp('^'+label+'$')}).waitFor();
    assert.equal(await approved.locator('.update-links button').filter({hasText:/^Website$/}).isDisabled(),true);
    assert.equal(await approved.locator('.update-links button').filter({hasText:/^App Store$/}).isDisabled(),action==='appstore');
+   assert.ok(await approved.getByText(/historical delivery receipt; not a check of what is currently live/).count());
  }
  for(const key of deliveryKeys)map.delete(key);
+ // An exact dispatched request is locked after refresh, even if it falls
+ // outside the 20 most recent workflow rows. No second POST is needed.
+ const priorId=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(['homestead',approvedId,approvedSha,'website'].join(':')))).toString('hex'),priorTime='2026-12-18T10:00:00Z';
+ const priorKeys=['studio/requests/'+priorId+'.json','studio/dispatch/'+priorId+'.json'];
+ map.set(priorKeys[0],JSON.stringify({schemaVersion:1,requestId:priorId,app:'homestead',action:'website',batchId:approvedId,manifestSha256:approvedSha,status:'queued',requestedAt:priorTime}));map.set(priorKeys[1],JSON.stringify({schemaVersion:1,requestId:priorId,status:'dispatched',runId:'1234',updatedAt:priorTime}));
+ await page.reload();await approved.getByText(/Website: a workflow request already exists/).waitFor();assert.equal(await approved.locator('.update-links button').filter({hasText:/^Website$/}).isDisabled(),true);assert.equal(await approved.locator('.update-links button').filter({hasText:/^App Store$/}).isDisabled(),false);assert.equal(await approved.locator('.row .badge').textContent(),'Ready');assert.deepEqual(sent,[]);
+ for(const key of priorKeys)map.delete(key);
  await page.reload();await approved.locator('.row .badge').filter({hasText:/^Ready$/}).waitFor();
 
  await page.getByRole('button',{name:'New Batch',exact:true}).click();
@@ -447,7 +461,13 @@ assert.equal(await allIw.getByRole('button',{name:'Approve Batch'}).count(),0);
  await picker.getByRole('checkbox',{name:'iWatch'}).check();await picker.getByRole('checkbox',{name:'Renfo'}).check();
  assert.equal(await picker.getByRole('button',{name:'Start Capture'}).isDisabled(),false);
  await picker.getByRole('button',{name:'Start Capture'}).click();await picker.waitFor({state:'hidden'});
- assert.deepEqual(sent,[{app:'iwatch',action:'capture'},{app:'renfo',action:'capture'}]);assert.equal([...map.keys()].filter(k=>k.startsWith('studio/requests/')).length,3);
+ assert.deepEqual(sent.map(({requestId,...r})=>r),[{app:'iwatch',action:'capture'},{app:'renfo',action:'capture'}]);assert.ok(sent.every(r=>/^[a-f0-9-]{36}$/.test(r.requestId)));assert.notEqual(sent[0].requestId,sent[1].requestId);assert.equal([...map.keys()].filter(k=>k.startsWith('studio/requests/')).length,3);
+ // Simulate a lost response after the request could have been sent.
+ let captureAttempt=0;const uncertainIds=[];
+ await page.unroute('**/api/requests');
+ await page.route('**/api/requests',async route=>{if(route.request().method()!=='POST')return route.continue();uncertainIds.push(route.request().postDataJSON().requestId);if(++captureAttempt===1)return route.abort();return route.fulfill({status:202,contentType:'application/json',body:JSON.stringify({...route.request().postDataJSON(),requestId:uncertainIds.at(-1),dispatchStatus:'dispatched'})})});
+ for(let attempt=0;attempt<2;attempt++){await page.getByRole('button',{name:'New Batch',exact:true}).click();await picker.getByRole('checkbox',{name:'iWatch'}).check();await picker.getByRole('button',{name:'Start Capture'}).click();await picker.waitFor({state:'hidden'});await page.locator('#batches[aria-busy=false]').waitFor();if(attempt===0)assert.match(await page.locator('#status').textContent(),/Check Workflow Status before repeating/)}
+ assert.equal(uncertainIds.length,2);assert.equal(uncertainIds[0],uncertainIds[1]);await page.unroute('**/api/requests');
  assert.deepEqual(errors,[]);
  // Smoke UI proof: fake configuration and intercept all smoke requests before the Worker.
  Object.assign(env,{STUDIO_CAPTURE_EXECUTE_ENABLED:'false',STUDIO_WEBSITE_EXECUTE_ENABLED:'false',STUDIO_APPSTORE_EXECUTE_ENABLED:'false',STUDIO_SMOKE_ENABLED:'true'});

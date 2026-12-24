@@ -61,6 +61,43 @@ test('delivery remains queued when hosted runner is not enabled',async()=>{const
 
 test('workflow activity shows a valid hosted claim and terminal outcome, never a foreign record',async()=>{const f=await setup();const loaded=await (await f.fetch('/api/manifests/iwatch/'+id)).json();const req=action=>f.fetch('/api/requests',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({app:'iwatch',action,confirmation:action,batchId:id,manifestSha256:loaded.manifestSha256})});const queued=await (await req('website')).json();const base='studio/results/'+queued.requestId+'/',claim={schemaVersion:1,requestId:queued.requestId,app:'iwatch',action:'website',runId:'123',status:'running',updatedAt:'2026-12-22T00:00:00Z'};f.env.STUDIO_BUCKET.map.set(base+'claim.json',JSON.stringify(claim));let data=await (await f.fetch('/api/requests')).json();assert.equal(data.requests[0].status,'running');f.env.STUDIO_BUCKET.map.set(base+'terminal.json',JSON.stringify({...claim,app:'renfo',status:'complete'}));data=await (await f.fetch('/api/requests')).json();assert.equal(data.requests[0].status,'running');f.env.STUDIO_BUCKET.map.set(base+'terminal.json',JSON.stringify({...claim,status:'complete'}));data=await (await f.fetch('/api/requests')).json();assert.equal(data.requests[0].status,'complete');assert.equal(data.requests[0].runId,'123');const batch=(await (await f.fetch('/api/batches/iwatch')).json()).batches[0];assert.equal(batch.ready,true);assert.deepEqual(batch.delivered,{website:true,appstore:false});});
 
+test('an interrupted capture submission reuses its exact UUID without starting another request',async()=>{
+ const f=await setup(),requestId=crypto.randomUUID();
+ const submit=(app,id=requestId)=>f.fetch('/api/requests',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({app,action:'capture',requestId:id})});
+ assert.equal((await submit('iwatch','invalid-id')).status,400);
+ const first=await (await submit('iwatch')).json();
+ const repeated=await (await submit('iwatch')).json();assert.equal(first.requestId,requestId);assert.deepEqual(repeated,first);
+ assert.equal((await submit('renfo')).status,409);
+ assert.equal([...f.env.STUDIO_BUCKET.map.keys()].filter(k=>k.startsWith('studio/requests/')).length,1);
+ f.env.STUDIO_BUCKET.map.set('studio/dispatch/'+requestId+'.json',JSON.stringify({schemaVersion:1,requestId,status:'dispatched',runId:'123'}));
+ const existing=await (await submit('iwatch')).json();assert.equal(existing.runId,'123');assert.equal(existing.dispatchStatus,'dispatched');assert.equal([...f.env.STUDIO_BUCKET.map.keys()].filter(k=>k.startsWith('studio/requests/')).length,1);
+});
+test('a storage error while submitting is reported as a recoverable 503 response',async()=>{
+ const f=await setup();f.env.STUDIO_BUCKET.put=async()=>{throw Error('simulated storage outage')};
+ const response=await f.fetch('/api/requests',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({app:'iwatch',action:'capture'})});
+ assert.equal(response.status,503);assert.deepEqual(await response.json(),{error:'Studio operation failed'});
+});
+test('exact delivery state remains visible even outside the recent workflow history',async()=>{
+ const f=await setup(),loaded=await (await f.fetch('/api/manifests/iwatch/'+id)).json();
+ const opts={method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({app:'iwatch',action:'website',confirmation:'website',batchId:id,manifestSha256:loaded.manifestSha256})};
+ const record=await (await f.fetch('/api/requests',opts)).json(),key='studio/dispatch/'+record.requestId+'.json';
+ let batch=(await (await f.fetch('/api/batches/iwatch')).json()).batches[0];
+ assert.equal(batch.deliveryRequests.website.status,'saved');assert.equal(batch.deliveryRequests.appstore,null);assert.equal(batch.delivered.website,false);
+ f.env.STUDIO_BUCKET.map.set(key,JSON.stringify({schemaVersion:1,requestId:record.requestId,status:'dispatched',runId:'123',updatedAt:record.requestedAt}));
+ for(let i=0;i<21;i++){const requestId=crypto.randomUUID();f.env.STUDIO_BUCKET.map.set('studio/requests/'+requestId+'.json',JSON.stringify({schemaVersion:1,requestId,app:'iwatch',action:'capture',status:'queued',requestedAt:'2099-01-01T00:00:00Z'}))}
+ assert.ok(!(await (await f.fetch('/api/requests')).json()).requests.some(r=>r.requestId===record.requestId));
+ batch=(await (await f.fetch('/api/batches/iwatch')).json()).batches[0];
+ assert.equal(batch.deliveryRequests.website.status,'dispatched');assert.equal(batch.deliveryRequests.website.runId,'123');assert.equal(batch.delivered.website,false);
+ const claim={schemaVersion:1,requestId:record.requestId,app:'iwatch',action:'website',runId:'123',status:'running',updatedAt:record.requestedAt};
+ f.env.STUDIO_BUCKET.map.set('studio/results/'+record.requestId+'/claim.json',JSON.stringify(claim));
+ f.env.STUDIO_BUCKET.map.set('studio/results/'+record.requestId+'/terminal.json',JSON.stringify({...claim,status:'complete'}));
+ batch=(await (await f.fetch('/api/batches/iwatch')).json()).batches[0];
+ assert.equal(batch.deliveryRequests.website.status,'complete');assert.equal(batch.delivered.website,true);
+ // A foreign dispatch/claim cannot imply a verified delivery.
+ f.env.STUDIO_BUCKET.map.set(key,JSON.stringify({schemaVersion:1,requestId:record.requestId,status:'dispatched',runId:'456'}));
+ batch=(await (await f.fetch('/api/batches/iwatch')).json()).batches[0];
+ assert.equal(batch.deliveryRequests.website.status,'needs-review');assert.equal(batch.delivered.website,false);
+});
 test('app selector icons are allowlisted private PNG assets',async()=>{const f=await setup();for(const app of ['iwatch','homestead','renfo']){const url='/icons/'+app+'.png';assert.equal((await f.fetch(url,{},false)).status,401);const response=await f.fetch(url);assert.equal(response.status,200);assert.equal(response.headers.get('content-type'),'image/png');assert.equal(response.headers.get('cache-control'),'private, no-store');const bytes=Buffer.from(await response.arrayBuffer());assert.equal(bytes.subarray(0,8).toString('hex'),'89504e470d0a1a0a');assert.equal(bytes.readUInt32BE(16),64);assert.equal(bytes.readUInt32BE(20),64);}assert.equal((await f.fetch('/icons/unknown.png')).status,404);});
 test('smoke route requires owner and same origin, creates no delivery or approval record',async()=>{const f=await setup();const opts={method:'POST',headers:{origin,'content-type':'application/json'},body:'{}'};assert.equal((await f.fetch('/api/smoke',opts,false)).status,401);assert.equal((await f.fetch('/api/smoke',{...opts,headers:{...opts.headers,origin:'https://evil.test'}})).status,403);assert.equal((await f.fetch('/api/smoke',opts)).status,503);assert.equal([...f.env.STUDIO_BUCKET.map.keys()].filter(k=>k.startsWith('studio/requests/')||k.startsWith('studio/state/')||k.startsWith('studio/smoke/')).length,0);});
 test('retry requires owner and origin, existing immutable request, and confirmed unclaimed failed run',async()=>{const f=await setup();const opts={method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({requestId:'a'.repeat(64),runId:'123',runAttempt:1})};assert.equal((await f.fetch('/api/retry',opts,false)).status,401);assert.equal((await f.fetch('/api/retry',{...opts,headers:{...opts.headers,origin:'https://evil.test'}})).status,403);assert.equal((await f.fetch('/api/retry',opts)).status,404);});

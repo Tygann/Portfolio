@@ -37,16 +37,29 @@ async function workflowResult(bucket,record){
   const claim=await readJSON(bucket,base+'claim.json');if(!valid(claim,['running']))return null;
   const terminal=await readJSON(bucket,base+'terminal.json');return valid(terminal,['complete','failed','blocked'])&&terminal.runId===claim.runId?terminal:claim;
 }
-async function deliveredBatch(bucket,app,batchId,manifestSha256){
-  const statuses=await Promise.all(['website','appstore'].map(async action=>{
+// Delivery receipts are historical proof, not a measurement of the current
+// destination. Project each batch's exact immutable request independently of
+// the short recent-workflow list so duplicate delivery is never offered.
+async function batchDeliveryState(bucket,app,batchId,manifestSha256){
+  const actions=['website','appstore'];
+  const states=await Promise.all(actions.map(async action=>{
     const requestId=await deliveryId(app,batchId,manifestSha256,action);
-    if(!await bucket.get('studio/results/'+requestId+'/terminal.json'))return false;
     const record=await readJSON(bucket,'studio/requests/'+requestId+'.json');
-    if(!record||record.schemaVersion!==1||record.status!=='queued'||record.requestId!==requestId||record.app!==app||record.batchId!==batchId||record.manifestSha256!==manifestSha256||record.action!==action)return false;
+    if(!record)return null;
+    const fields={requestId,app,batchId,manifestSha256,action};
+    if(record.schemaVersion!==1||record.status!=='queued'||!Object.entries(fields).every(([k,v])=>record[k]===v))return {requestId,status:'needs-review'};
     const result=await workflowResult(bucket,record),dispatch=await readJSON(bucket,'studio/dispatch/'+requestId+'.json');
-    return result?.status==='complete'&&(!dispatch?.runId||dispatch.runId===result.runId);
+    const validRun=id=>typeof id==='string'&&/^[0-9]{1,16}$/.test(id);
+    if(dispatch&&(dispatch.schemaVersion!==1||dispatch.requestId!==requestId||!['dispatching','dispatched','dispatch-failed','dispatched-unverified'].includes(dispatch.status)||dispatch.status==='dispatched'&&!validRun(dispatch.runId)))return {requestId,status:'needs-review'};
+    const runId=dispatch?.runId||result?.runId;
+    const base={requestId,...(validRun(runId)?{runId}:{})};
+    if(dispatch?.runId&&result?.runId&&dispatch.runId!==result.runId)return {...base,status:'needs-review'};
+    if(result)return {...base,status:result.status};
+    // A malformed or incomplete private receipt is never authority to resend.
+    if(await bucket.get('studio/results/'+requestId+'/claim.json')||await bucket.get('studio/results/'+requestId+'/terminal.json'))return {...base,status:'needs-review'};
+    return {...base,status:dispatch?.status||'saved'};
   }));
-  return {website:statuses[0],appstore:statuses[1]};
+  return {delivered:Object.fromEntries(actions.map((action,i)=>[action,states[i]?.status==='complete'])),deliveryRequests:Object.fromEntries(actions.map((action,i)=>[action,states[i]]))};
 }
 async function queueReply(record,env){
   const previous=await readJSON(env.STUDIO_BUCKET,'studio/dispatch/'+record.requestId+'.json');
@@ -59,13 +72,17 @@ async function requestAction(req,env,ctx) {
   if(req.headers.get('origin')!==new URL(req.url).origin||req.headers.get('content-type')!=='application/json')return fail('Invalid request origin or type',403);
   const raw=await req.text();if(raw.length>2048)return fail('Request too large',413);
   let input;try{input=JSON.parse(raw);}catch{return fail('Invalid JSON',400);}
-  const {app,action,batchId,manifestSha256,confirmation}=input||{};
+  const {app,action,batchId,manifestSha256,confirmation,requestId:providedRequestId}=input||{};
   if(!APPS.includes(app)||!['capture','website','appstore'].includes(action))return fail('Unknown action',400);
   const bucket=env.STUDIO_BUCKET;
   if(action==='capture'){
-    const requestId=crypto.randomUUID(), record={schemaVersion:1,requestId,app,action,status:'queued',requestedAt:new Date().toISOString()};
-    await bucket.put('studio/requests/'+requestId+'.json',JSON.stringify(record));
-    return queueReply(record,env);
+    // A tab may explicitly repeat an uncertain submission with its original
+    // UUID. Existing clients without a supplied UUID retain fresh-batch behavior.
+    if(providedRequestId!==undefined&&(typeof providedRequestId!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(providedRequestId)))return fail('Invalid capture request identity',400);
+    const requestId=providedRequestId??crypto.randomUUID(), record={schemaVersion:1,requestId,app,action,status:'queued',requestedAt:new Date().toISOString()};
+    const key='studio/requests/'+requestId+'.json',created=await bucket.put(key,JSON.stringify(record),{onlyIf:{etagDoesNotMatch:'*'}}),saved=created?record:await readJSON(bucket,key);
+    if(!saved||saved.schemaVersion!==1||saved.requestId!==requestId||saved.app!==app||saved.action!=='capture'||saved.status!=='queued')return fail('Exact capture request no longer matches',409);
+    return queueReply(saved,env);
   }
   const loaded=await manifest(bucket,app,batchId);if(!loaded||loaded.manifestSha256!==manifestSha256)return fail('Review the exact batch first',409);
   if(!completeBatch(loaded.manifest))return fail('Incomplete batch; cannot deliver',409);
@@ -87,7 +104,7 @@ export default {async fetch(request,env,ctx){
   const session=await authenticatedSession(request,env);
   if(!session){if(request.method==='GET'&&(path==='/'||APPS.some(a=>path==='/'+a)))return signInResponse(request,env);return fail('Authentication required',401);}
   const importing=await importRoute(request,env);if(importing)return importing;
-  if(request.method==='POST'&&path==='/api/requests')return requestAction(request,env,ctx);
+  if(request.method==='POST'&&path==='/api/requests')return await requestAction(request,env,ctx);
   if(request.method==='POST'&&path==='/api/retry'){
     if(request.headers.get('origin')!==url.origin||request.headers.get('content-type')!=='application/json')return fail('Invalid request origin or type',403);
     const raw=await request.text();if(raw.length>1024)return fail('Request too large',413);
@@ -125,7 +142,7 @@ export default {async fetch(request,env,ctx){
   let smoke=path.match(/^\/api\/smoke\/([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/);
   if(smoke){const id=smoke[1],dispatch=await readJSON(b,'studio/smoke/'+id+'/dispatch.json'),result=await readJSON(b,'studio/smoke/'+id+'/result.json');if(!dispatch||dispatch.requestId!==id)return fail('Smoke request not found',404);const verified=result?.requestId===id&&result.runId===dispatch.runId&&result.status==='verified'?result:null;const workflow=verified?null:await runStatusReader(env)(dispatch);return reply({dispatch,result:verified,workflow});}
   let m=path.match(/^\/api\/batches\/(iwatch|homestead|renfo)$/);
-  if(m){const app=m[1], keys=await listKeys(b,'studio/batches/'+app+'/');const ids=keys.map(k=>k.match(/^studio\/batches\/[^/]+\/([0-9a-f]{64})\/manifest\.json$/)?.[1]).filter(Boolean);const batches=[];for(const id of ids){const v=await manifest(b,app,id);if(v)batches.push({...v.manifest,manifestSha256:v.manifestSha256,ready:completeBatch(v.manifest),delivered:await deliveredBatch(b,app,id,v.manifestSha256)});}batches.sort((a,c)=>c.createdAt.localeCompare(a.createdAt));return reply({app,batches});}
+  if(m){const app=m[1], keys=await listKeys(b,'studio/batches/'+app+'/');const ids=keys.map(k=>k.match(/^studio\/batches\/[^/]+\/([0-9a-f]{64})\/manifest\.json$/)?.[1]).filter(Boolean);const batches=[];for(const id of ids){const v=await manifest(b,app,id);if(v)batches.push({...v.manifest,manifestSha256:v.manifestSha256,ready:completeBatch(v.manifest),...await batchDeliveryState(b,app,id,v.manifestSha256)});}batches.sort((a,c)=>c.createdAt.localeCompare(a.createdAt));return reply({app,batches});}
   m=path.match(/^\/api\/manifests\/([^/]+)\/([^/]+)$/);
   if(m){const v=await manifest(b,m[1],m[2]);return v?reply({...v,approval:await readJSON(b,statusKey(m[1],m[2]))}):fail('Batch not found',404);}
   m=path.match(/^\/api\/assets\/([^/]+)\/([^/]+)\/(.+)$/);

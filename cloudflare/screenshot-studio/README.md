@@ -35,7 +35,18 @@ separately disabled by default (`STUDIO_EXECUTE_ENABLED`).
 The workflow verifies the private request and approval, uses a one-time
 conditional claim for actual website or App Store delivery, and writes a
 separate terminal result only after verification. A failed or ambiguous
-delivery is not automatically repeated. The fresh capture action is still
+delivery is not automatically repeated. A batch's Website/App Store completion
+badge is historical evidence tied to its immutable request, not a statement that
+those exact images are still deployed. Requests and receipts are projected per
+batch even when absent from the recent-workflow list. A request that already
+started or could have reached a runner cannot be submitted again; inspect
+Workflow Status or its linked exact run. A-to-B-to-A restoration is not supported
+by the one-time delivery identity. A new capture is allocated a UUID in the
+current browser tab before its POST. If that response is interrupted, an
+explicit repeat in the same tab reuses the exact request instead of creating
+another capture. No request identity is persisted to browser storage; check
+Workflow Status after closing/reloading a tab with an uncertain submission.
+The fresh capture action is still
 fail-closed pending live Apple build/artifact and render orchestration.
 No screenshot content, private fixture, or credentials belong in Git history.
 

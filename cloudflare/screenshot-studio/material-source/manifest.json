@@ -1,0 +1,441 @@
+{
+  "schemaVersion": 1,
+  "upstream": {
+    "repo": "https://github.com/bilalgursen/liquid-glass",
+    "commit": "38ed8b9b2792e80cc6878230f395318a9c1d4d61",
+    "engineSha256": "beeeb83fdb04e202d2fefb368f3be6272c4118016dae7e0c04d51346022f10f2",
+    "faceSourceSha256": "041a906cc855bdc4af64aa8320c2a4b7730fbbf9e69ab93cfb554a581c71f3a5",
+    "material": "frosted",
+    "dpr": 2
+  },
+  "entries": [
+    {
+      "shape": "circle",
+      "theme": "dark",
+      "region": "field",
+      "sourceTexture": {
+        "theme": "dark",
+        "region": "field",
+        "colors": [
+          "#30353c",
+          "#191a1c",
+          "#2b2e32"
+        ]
+      },
+      "geometry": {
+        "width": 44,
+        "height": 44,
+        "radius": 22,
+        "padding": {
+          "top": 27,
+          "right": 27,
+          "bottom": 34,
+          "left": 27
+        }
+      },
+      "slice": null,
+      "cssSlice": null,
+      "sourcePngSha256": "15cf425ae205a084f83607ba0740ca04610c26923dbf2d29047237628a8fb5f5",
+      "output": {
+        "path": "baked/dark-circle.webp",
+        "width": 88,
+        "height": 88,
+        "mime": "image/webp",
+        "sha256": "95489bcdf0821fcf5c2da41124912e2ede37f45ef7bb061a58bce9ff613ba1f7",
+        "bytes": 3462,
+        "pixelSha256": "7f42aa2b6fa791be556a907e4abca358299a9bc6981bd451046151ae0cb5bed4"
+      },
+      "exactDecodedPixels": true
+    },
+    {
+      "shape": "download",
+      "theme": "dark",
+      "region": "card",
+      "sourceTexture": {
+        "theme": "dark",
+        "region": "card",
+        "colors": [
+          "#33363a",
+          "#1b1d20",
+          "#303235"
+        ]
+      },
+      "geometry": {
+        "width": 128,
+        "height": 44,
+        "radius": 22,
+        "padding": {
+          "top": 27,
+          "right": 27,
+          "bottom": 34,
+          "left": 27
+        }
+      },
+      "slice": [
+        32,
+        44
+      ],
+      "cssSlice": [
+        16,
+        22
+      ],
+      "sourcePngSha256": "a71798926aa9bc8940b18e046ceca2d3e1174e14703482e6769b02495d23b815",
+      "output": {
+        "path": "baked/dark-download.webp",
+        "width": 256,
+        "height": 88,
+        "mime": "image/webp",
+        "sha256": "a2261d0d592b2de3dcd51b38c1e1688be3a4920ffbdde9b09142b2ff41e878ea",
+        "bytes": 5022,
+        "pixelSha256": "0109e927b085a3609f3dd9a7d67f323185cefdcfeceb7b232f909e1d2f5495fd"
+      },
+      "exactDecodedPixels": true
+    },
+    {
+      "shape": "menu",
+      "theme": "dark",
+      "region": "field",
+      "sourceTexture": {
+        "theme": "dark",
+        "region": "field",
+        "colors": [
+          "#30353c",
+          "#191a1c",
+          "#2b2e32"
+        ]
+      },
+      "geometry": {
+        "width": 200,
+        "height": 112,
+        "radius": 16,
+        "padding": {
+          "top": 27,
+          "right": 27,
+          "bottom": 34,
+          "left": 27
+        }
+      },
+      "slice": [
+        40,
+        40
+      ],
+      "cssSlice": [
+        20,
+        20
+      ],
+      "sourcePngSha256": "bcea96454f5a0ac155b6545473865f5c82a7871be3c93e250f8169adc48f9e3d",
+      "output": {
+        "path": "baked/dark-menu.webp",
+        "width": 400,
+        "height": 224,
+        "mime": "image/webp",
+        "sha256": "d814d720b6e34736d5cb4477835a7e0e223a39a3605d45621260b72bc9746b3c",
+        "bytes": 8854,
+        "pixelSha256": "1398ad73f6fd7c1f5315a8b2e0b94a387bf73f0334b5de2ec3b9abf853e05e83"
+      },
+      "exactDecodedPixels": true
+    },
+    {
+      "shape": "pill",
+      "theme": "dark",
+      "region": "field",
+      "sourceTexture": {
+        "theme": "dark",
+        "region": "field",
+        "colors": [
+          "#30353c",
+          "#191a1c",
+          "#2b2e32"
+        ]
+      },
+      "geometry": {
+        "width": 132,
+        "height": 44,
+        "radius": 22,
+        "padding": {
+          "top": 27,
+          "right": 27,
+          "bottom": 34,
+          "left": 27
+        }
+      },
+      "slice": [
+        32,
+        44
+      ],
+      "cssSlice": [
+        16,
+        22
+      ],
+      "sourcePngSha256": "260921c3d6397cf5d2ef2b736f19f2b6bdfec95dcabf863826d4401e277a7524",
+      "output": {
+        "path": "baked/dark-pill.webp",
+        "width": 264,
+        "height": 88,
+        "mime": "image/webp",
+        "sha256": "881aa1b8aae86c976bc59a3499ec93291315ee76e9f9c00f109cf2f08ec9a29c",
+        "bytes": 5384,
+        "pixelSha256": "b17125a65f4f63f5e823134763620ceac38048065c858f75c63600091cc3f39e"
+      },
+      "exactDecodedPixels": true
+    },
+    {
+      "shape": "selector",
+      "theme": "dark",
+      "region": "card",
+      "sourceTexture": {
+        "theme": "dark",
+        "region": "card",
+        "colors": [
+          "#33363a",
+          "#1b1d20",
+          "#303235"
+        ]
+      },
+      "geometry": {
+        "width": 96,
+        "height": 40,
+        "radius": 8,
+        "padding": {
+          "top": 27,
+          "right": 27,
+          "bottom": 34,
+          "left": 27
+        }
+      },
+      "slice": [
+        20,
+        24
+      ],
+      "cssSlice": [
+        10,
+        12
+      ],
+      "sourcePngSha256": "0b8d2506ca95b0a4185432cbffdaecf2170c5dd2194dc9ed86c27a93a3d39f15",
+      "output": {
+        "path": "baked/dark-selector.webp",
+        "width": 192,
+        "height": 80,
+        "mime": "image/webp",
+        "sha256": "3db1b8afc9932cd828ad5057a1e4378c067e05c0de295bfe0976f3f97d13b541",
+        "bytes": 3012,
+        "pixelSha256": "fafecbf360114502289e95e567a2a6a35667fb4f70b0bb1fa98ba1445bd26751"
+      },
+      "exactDecodedPixels": true
+    },
+    {
+      "shape": "circle",
+      "theme": "light",
+      "region": "field",
+      "sourceTexture": {
+        "theme": "light",
+        "region": "field",
+        "colors": [
+          "#e9eff7",
+          "#f8f7f4",
+          "#e3e3df"
+        ]
+      },
+      "geometry": {
+        "width": 44,
+        "height": 44,
+        "radius": 22,
+        "padding": {
+          "top": 27,
+          "right": 27,
+          "bottom": 34,
+          "left": 27
+        }
+      },
+      "slice": null,
+      "cssSlice": null,
+      "sourcePngSha256": "097ddf49958265c66ac4a2e32617dd23553125dc1624729e26a72527f7aedf8c",
+      "output": {
+        "path": "baked/light-circle.webp",
+        "width": 88,
+        "height": 88,
+        "mime": "image/webp",
+        "sha256": "999222b6687aadc65af8ddf5fef2d823698f494f3865760a45cbabb338b816a4",
+        "bytes": 2858,
+        "pixelSha256": "a591a1d544867eecb9097e4cdeac1bd85f46aa17c31a9fa27c7fee2e07654bce"
+      },
+      "exactDecodedPixels": true
+    },
+    {
+      "shape": "download",
+      "theme": "light",
+      "region": "card",
+      "sourceTexture": {
+        "theme": "light",
+        "region": "card",
+        "colors": [
+          "#ffffff",
+          "#e8e9eb",
+          "#f8f7f4"
+        ]
+      },
+      "geometry": {
+        "width": 128,
+        "height": 44,
+        "radius": 22,
+        "padding": {
+          "top": 27,
+          "right": 27,
+          "bottom": 34,
+          "left": 27
+        }
+      },
+      "slice": [
+        32,
+        44
+      ],
+      "cssSlice": [
+        16,
+        22
+      ],
+      "sourcePngSha256": "e0c369e0fabe11bb16d6b731dea8f7c24d86b07f3f4ed3e2e5d86893329117ca",
+      "output": {
+        "path": "baked/light-download.webp",
+        "width": 256,
+        "height": 88,
+        "mime": "image/webp",
+        "sha256": "3ab88f6f34d210b85a3018320c4fc6437b4b16d828f190334d9fe4cfeff167fe",
+        "bytes": 3782,
+        "pixelSha256": "af3639f52f0bfbb864dc060634bd00951355df564db20cf174001c244af89f55"
+      },
+      "exactDecodedPixels": true
+    },
+    {
+      "shape": "menu",
+      "theme": "light",
+      "region": "field",
+      "sourceTexture": {
+        "theme": "light",
+        "region": "field",
+        "colors": [
+          "#e9eff7",
+          "#f8f7f4",
+          "#e3e3df"
+        ]
+      },
+      "geometry": {
+        "width": 200,
+        "height": 112,
+        "radius": 16,
+        "padding": {
+          "top": 27,
+          "right": 27,
+          "bottom": 34,
+          "left": 27
+        }
+      },
+      "slice": [
+        40,
+        40
+      ],
+      "cssSlice": [
+        20,
+        20
+      ],
+      "sourcePngSha256": "2de016a27d127e07f96505630fad15fb65ffd5e83c1fc9c4350db478511e03fa",
+      "output": {
+        "path": "baked/light-menu.webp",
+        "width": 400,
+        "height": 224,
+        "mime": "image/webp",
+        "sha256": "601d188e004b55f61896beda16705454e6d418a2167900abb72e114ba3d666c6",
+        "bytes": 6540,
+        "pixelSha256": "4816d6545774fe86d8ff08cee06176267d8271dd73efb803b0215dab6828bae6"
+      },
+      "exactDecodedPixels": true
+    },
+    {
+      "shape": "pill",
+      "theme": "light",
+      "region": "field",
+      "sourceTexture": {
+        "theme": "light",
+        "region": "field",
+        "colors": [
+          "#e9eff7",
+          "#f8f7f4",
+          "#e3e3df"
+        ]
+      },
+      "geometry": {
+        "width": 132,
+        "height": 44,
+        "radius": 22,
+        "padding": {
+          "top": 27,
+          "right": 27,
+          "bottom": 34,
+          "left": 27
+        }
+      },
+      "slice": [
+        32,
+        44
+      ],
+      "cssSlice": [
+        16,
+        22
+      ],
+      "sourcePngSha256": "3bd220a1734b97d9de930b950c3897c00fc65b767e168ccea7cd1d2eaa519249",
+      "output": {
+        "path": "baked/light-pill.webp",
+        "width": 264,
+        "height": 88,
+        "mime": "image/webp",
+        "sha256": "3b19384cda417c2e7355c39af253bde362ea8369ff301e76e817ff3a335e9d75",
+        "bytes": 4312,
+        "pixelSha256": "62a0f50965b08b079644beabd034e72ba7a1296a5b91e76d38dcaf6a02e22296"
+      },
+      "exactDecodedPixels": true
+    },
+    {
+      "shape": "selector",
+      "theme": "light",
+      "region": "card",
+      "sourceTexture": {
+        "theme": "light",
+        "region": "card",
+        "colors": [
+          "#ffffff",
+          "#e8e9eb",
+          "#f8f7f4"
+        ]
+      },
+      "geometry": {
+        "width": 96,
+        "height": 40,
+        "radius": 8,
+        "padding": {
+          "top": 27,
+          "right": 27,
+          "bottom": 34,
+          "left": 27
+        }
+      },
+      "slice": [
+        20,
+        24
+      ],
+      "cssSlice": [
+        10,
+        12
+      ],
+      "sourcePngSha256": "7b7f6a5c597b083abbd269b7a65543bdd023c6445c22f7a4a48f99e9f6f920f7",
+      "output": {
+        "path": "baked/light-selector.webp",
+        "width": 192,
+        "height": 80,
+        "mime": "image/webp",
+        "sha256": "6b6e9560150ef1f1737eaf500d752653e3ab43ca5d4604171d1e61c192f132e4",
+        "bytes": 2240,
+        "pixelSha256": "06e0a35114df1308eaa5f49565e6cb4ab8a06dee847bbc5d52b4f6310eceb7c9"
+      },
+      "exactDecodedPixels": true
+    }
+  ]
+}

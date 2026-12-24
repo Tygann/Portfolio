@@ -1,0 +1,2 @@
+* Original Liquid Glass UI, exact MIT source: https://github.com/bilalgursen/liquid-glass/tree/38ed8b9b2792e80cc6878230f395318a9c1d4d61/src/components/liquid-glass
+* Verbatim rendering layer, no UI SDK semantics replacement.

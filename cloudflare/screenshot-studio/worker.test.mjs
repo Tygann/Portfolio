@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from './worker.mjs';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {issueSession} from './auth.mjs';
 const id='a'.repeat(64), digest='b'.repeat(64);
 const origin='https://screenshots.tylerkeegan.com';
@@ -172,3 +174,21 @@ test('Home Screen icon uses the generic Studio artwork on login and dashboard wi
 });
 
 test('authenticated build labels reflect the executing Worker version, not latest public state', async()=>{const f=await setup();f.env.STUDIO_VERSION_METADATA={tag:'studio-build-61-c32df19'};const a=await f.fetch('/');assert.equal(a.status,200);assert.match(await a.text(),/id="studioBuild" class="studio-build">Build 61 · c32df19<\/p>/);assert.match(a.headers.get('cache-control'),/no-store/);const signedOut=await f.fetch('/',{},false);assert.equal(signedOut.status,401);assert.doesNotMatch(await signedOut.text(),/Build 61/);f.env.STUDIO_VERSION_METADATA={timestamp:'2026-12-24T19:53:05Z'};assert.match(await (await f.fetch('/iwatch')).text(),/Build 20261224\.195305<\/p>/);delete f.env.STUDIO_VERSION_METADATA;assert.match(await (await f.fetch('/')).text(),/Build unavailable<\/p>/);});
+
+test('baked neutral glass material is exact, fixed, authenticated and no-store',async()=>{
+ const f=await setup(), manifest=JSON.parse(readFileSync(new URL('./material-source/manifest.json',import.meta.url),'utf8'));
+ assert.equal(manifest.schemaVersion,1);assert.equal(manifest.entries.length,10);
+ const digest=b=>createHash('sha256').update(b).digest('hex');
+ assert.equal(digest(readFileSync(new URL('./material-source/engine.ts',import.meta.url))),manifest.upstream.engineSha256);
+ assert.equal(digest(readFileSync(new URL('./material-source/glass-surface.tsx',import.meta.url))),manifest.upstream.faceSourceSha256);
+ for(const entry of manifest.entries){
+  const route='/ui/glass/'+entry.output.path.split('/').at(-1);
+  assert.equal((await f.fetch(route,{},false)).status,401);
+  const r=await f.fetch(route);assert.equal(r.status,200);assert.equal(r.headers.get('content-type'),'image/webp');assert.equal(r.headers.get('cache-control'),'private, no-store');
+  assert.match(r.headers.get('content-security-policy'),/img-src 'self';/);
+  const data=Buffer.from(await r.arrayBuffer());assert.equal(data.length,entry.output.bytes);assert.equal(digest(data),entry.output.sha256);assert.equal(data.subarray(8,12).toString(),'WEBP');
+ }
+ assert.equal((await f.fetch('/ui/glass/dark-unknown.webp')).status,404);
+ assert.equal((await f.fetch('/ui/glass/light-pill.webp',{method:'POST'})).status,405);
+ assert.doesNotMatch(await (await f.fetch('/',{},false)).text(),/\/ui\/glass\//);
+});

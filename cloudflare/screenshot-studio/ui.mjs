@@ -172,9 +172,51 @@ nav#apps:not([data-compact=true]) a[aria-current=page],nav#apps:not([data-compac
   :is(#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a,.gallery-toggle,.download-toggle,#screenshotPreview .panel-close,.batch-app-option,.appearance-menu,#accountMenu,#moreMenu,.download-links,.update-links,.gallery-menu-links,nav#apps[data-compact=true]){border-color:var(--text-2)}
 }
 
+
+/* Real upstream shader pixels, baked only from owned neutral synthetic palettes.
+   No backdrop or private image sampling. Native controls keep their interactive
+   geometry, and one material replaces (rather than layers on) their fallback. */
+:root[data-theme=dark]{--mat-pill:url('/ui/glass/dark-pill.webp');--mat-circle:url('/ui/glass/dark-circle.webp');--mat-selector:url('/ui/glass/dark-selector.webp');--mat-menu:url('/ui/glass/dark-menu.webp');--mat-download:url('/ui/glass/dark-download.webp');}
+:root[data-theme=light]{--mat-pill:url('/ui/glass/light-pill.webp');--mat-circle:url('/ui/glass/light-circle.webp');--mat-selector:url('/ui/glass/light-selector.webp');--mat-menu:url('/ui/glass/light-menu.webp');--mat-download:url('/ui/glass/light-download.webp');}
+@supports(border-image-slice:fill 1){
+:root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) :where(#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a:not([aria-current=page]),.gallery-toggle,.download-toggle,#screenshotPreview .panel-close){position:relative;isolation:isolate}
+:root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) :where(.appearance-menu,#accountMenu,#moreMenu,.download-links,.update-links,.gallery-menu-links,nav#apps[data-compact=true]){isolation:isolate}
+:root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) :where(#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a:not([aria-current=page]),.gallery-toggle,.download-toggle,#screenshotPreview .panel-close,.appearance-menu,#accountMenu,#moreMenu,.download-links,.update-links,.gallery-menu-links,nav#apps[data-compact=true]){background:none!important;border-color:transparent!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+:root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) :where(#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a:not([aria-current=page]),.gallery-toggle,.download-toggle,#screenshotPreview .panel-close,.appearance-menu,#accountMenu,#moreMenu,.download-links,.update-links,.gallery-menu-links,nav#apps[data-compact=true])::before{content:"";position:absolute;inset:-1px;z-index:-1;pointer-events:none;border:solid transparent;border-width:16px 22px;border-image-source:var(--mat-pill);border-image-slice:32 44 fill;border-image-repeat:stretch;clip-path:inset(0 round var(--mat-radius,999px))}
+:root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) :where(#moreButton,#screenshotPreview .panel-close)::before{border:0;background:var(--mat-circle) center/100% 100% no-repeat}
+:root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) .gallery-toggle::before{--mat-radius:8px;border-width:10px 12px;border-image-source:var(--mat-selector);border-image-slice:20 24 fill}
+:root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) :where(.appearance-menu,#accountMenu,#moreMenu,.download-links,.update-links,.gallery-menu-links,nav#apps[data-compact=true])::before{--mat-radius:16px;border-width:20px;border-image-source:var(--mat-menu);border-image-slice:40 fill}
+:root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) .download-toggle::before{border-image-source:var(--mat-download);border-image-slice:32 44 fill}
+:root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) :where(#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a:not([aria-current=page]),.gallery-toggle,.download-toggle,#screenshotPreview .panel-close):hover:not(:disabled)::before{filter:brightness(1.04)}
+}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){
+:root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) :where(#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a:not([aria-current=page]),.gallery-toggle,.download-toggle,#screenshotPreview .panel-close,.appearance-menu,#accountMenu,#moreMenu,.download-links,.update-links,.gallery-menu-links,nav#apps[data-compact=true])::before{content:none!important}
+:root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) :where(#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a:not([aria-current=page]),.gallery-toggle,.download-toggle,#screenshotPreview .panel-close,.appearance-menu,#accountMenu,#moreMenu,.download-links,.update-links,.gallery-menu-links,nav#apps[data-compact=true]){background:var(--glass-surface)!important;border-color:var(--text-2)!important;box-shadow:none!important}
+}
 @media(max-width:680px){.account{gap:6px}.account .appearance-trigger{width:44px;height:44px}.account .appearance-host{flex:none}}
 `;
 export const client=`
+// Decode only the five fixed synthetic assets for the active theme. No runtime
+// canvas or screenshot reads; until a whole theme is ready, use the CSS fallback.
+{
+ const root=document.documentElement,names=['pill','circle','selector','menu','download'];
+ const queries=['(prefers-reduced-transparency: reduce)','(forced-colors: active)','(prefers-contrast: more)'].map(q=>matchMedia(q));
+ const quiet=()=>queries.some(q=>q.matches),loading=new Map();let revision=0;
+ const scheme=()=>root.dataset.theme==='dark'?'dark':'light';
+ function preload(theme){
+  if(loading.has(theme))return loading.get(theme);
+  const promise=Promise.all(names.map(name=>{const img=new Image();img.src='/ui/glass/'+theme+'-'+name+'.webp';return img.decode().then(()=>img)})).catch(()=>null);
+  loading.set(theme,promise);return promise;
+ }
+ async function apply(){
+  const rev=++revision,theme=scheme();delete root.dataset.glassReady;
+  if(quiet()||!CSS.supports('border-image-slice','fill 1'))return;
+  if(await preload(theme)&&rev===revision&&scheme()===theme&&!quiet())root.dataset.glassReady=theme;
+ }
+ new MutationObserver(apply).observe(root,{attributes:true,attributeFilter:['data-theme']});
+ for(const query of queries)query.addEventListener('change',apply);
+ window.addEventListener('pageshow',apply);apply();
+}
 ${readStoredZip.toString()}
 ${uploadReviewEntries.toString()}
 const apps={iwatch:'iWatch',homestead:'Homestead',renfo:'Renfo'};

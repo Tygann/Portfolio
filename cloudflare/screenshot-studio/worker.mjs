@@ -1,6 +1,7 @@
 import {appearanceHash} from './appearance.mjs';
 import { resolveOwnerProfile,resolveOwnerAvatar } from './account.mjs';
 import { page, client, styles } from './ui.mjs';
+import { studioBuildLabel } from './build-identity.mjs';
 import { resolveStudioIcon } from './icon-proxy.mjs';
 import { authRoute,authenticatedSession,signInResponse } from './auth.mjs';
 import { importRoute } from './import.mjs';
@@ -128,7 +129,7 @@ export default {async fetch(request,env,ctx){
     const record={requestId:crypto.randomUUID(),action:'smoke'};return reply(await dispatchRequest(env,record),202);
   }
   if(request.method!=='GET')return fail('Method not allowed',405);
-  if(path==='/'||APPS.some(a=>path==='/'+a))return reply(page.replace('<!-- studio-diagnostic-menu -->',smokeReady(env)?smokeMenu:'').replace('<!-- studio-diagnostic-dialog -->',smokeReady(env)?smokeControl:'').replace('data-capture-ready="false"','data-capture-ready="'+(env.STUDIO_DISPATCH_ENABLED==='true'&&dispatchConfigured(env)&&actionEnabled(env,'capture'))+'"').replace('data-website-ready="false"','data-website-ready="'+(env.STUDIO_DISPATCH_ENABLED==='true'&&dispatchConfigured(env)&&actionEnabled(env,'website'))+'"').replace('data-appstore-ready="false"','data-appstore-ready="'+(env.STUDIO_DISPATCH_ENABLED==='true'&&dispatchConfigured(env)&&actionEnabled(env,'appstore'))+'"'),200,'text/html; charset=utf-8');
+  if(path==='/'||APPS.some(a=>path==='/'+a))return reply(page.replace('<!-- studio-build-label -->',studioBuildLabel(env.STUDIO_VERSION_METADATA)).replace('<!-- studio-diagnostic-menu -->',smokeReady(env)?smokeMenu:'').replace('<!-- studio-diagnostic-dialog -->',smokeReady(env)?smokeControl:'').replace('data-capture-ready="false"','data-capture-ready="'+(env.STUDIO_DISPATCH_ENABLED==='true'&&dispatchConfigured(env)&&actionEnabled(env,'capture'))+'"').replace('data-website-ready="false"','data-website-ready="'+(env.STUDIO_DISPATCH_ENABLED==='true'&&dispatchConfigured(env)&&actionEnabled(env,'website'))+'"').replace('data-appstore-ready="false"','data-appstore-ready="'+(env.STUDIO_DISPATCH_ENABLED==='true'&&dispatchConfigured(env)&&actionEnabled(env,'appstore'))+'"'),200,'text/html; charset=utf-8');
   if(path==='/client.js')return reply(client,200,'text/javascript; charset=utf-8');
   if(path==='/style.css')return reply(styles,200,'text/css; charset=utf-8');
   if(path==='/api/account')return reply(await resolveOwnerProfile(session.sub,session.profile));

@@ -135,29 +135,26 @@ nav#apps:not([data-compact=true]) .filter-check{display:none}
 /* All selects reserve the leading checkmark; action menus do not reserve an empty gutter. */
 @media(prefers-reduced-transparency:reduce){:is(.appearance-menu,#accountMenu,#moreMenu,.download-links,.update-links,.gallery-menu-links,nav#apps[data-compact=true]){background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none}}
 
-/* Glass-inspired, opaque surface optics. Paint only local theme colors; no
-   screenshot sampling, canvas, new dependencies, backdrop filters, or effects
-   that continuously animate. Current geometry and semantic colors stay intact. */
-:root{--glass-rim:rgba(255,255,255,.82);--glass-lower:rgba(34,37,42,.10);--glass-highlight:rgba(255,255,255,.55);--glass-shade:rgba(34,37,42,.045);--glass-menu-rim:rgba(255,255,255,.98)}
-:root[data-theme=dark]{--glass-rim:rgba(255,255,255,.16);--glass-lower:rgba(0,0,0,.32);--glass-highlight:rgba(255,255,255,.085);--glass-shade:rgba(0,0,0,.10);--glass-menu-rim:rgba(255,255,255,.14)}
-@media(prefers-color-scheme:dark){:root:not([data-theme]){--glass-rim:rgba(255,255,255,.16);--glass-lower:rgba(0,0,0,.32);--glass-highlight:rgba(255,255,255,.085);--glass-shade:rgba(0,0,0,.10);--glass-menu-rim:rgba(255,255,255,.14)}}
-:is(#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a,.gallery-toggle,.download-toggle,#screenshotPreview .panel-close,.batch-app-option){
-  background-image:linear-gradient(168deg,var(--glass-highlight),transparent 48%,var(--glass-shade));
-  box-shadow:inset 0 1px 0 var(--glass-rim),inset 0 -1px 0 var(--glass-lower),0 1px 2px rgba(0,0,0,.07);
+/* One quiet, neutral glass-inspired material. The opaque local surface
+   avoids compositing private previews; a very slight tonal lift, not a doubled
+   rim or shadow, distinguishes controls from their parent. */
+:root{--glass-surface:#F6F6F5;--glass-hover:#EFEFED;--glass-edge:#E0E1DE;--glass-lift:rgba(255,255,255,.045)}
+:root[data-theme=dark]{--glass-surface:#2C2E31;--glass-hover:#333538;--glass-edge:#3A3C3F;--glass-lift:rgba(255,255,255,.045)}
+@media(prefers-color-scheme:dark){:root:not([data-theme]){--glass-surface:#2C2E31;--glass-hover:#333538;--glass-edge:#3A3C3F;--glass-lift:rgba(255,255,255,.045)}}
+:is(#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a:not([aria-current=page]),.gallery-toggle,.download-toggle,#screenshotPreview .panel-close,.batch-app-option:not(:has(input:checked))){
+  background:linear-gradient(145deg,var(--glass-lift),transparent 70%) var(--glass-surface);
+  border-color:var(--glass-edge);box-shadow:none;
 }
-:is(#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a,.gallery-toggle,.download-toggle,#screenshotPreview .panel-close):hover:not(:disabled){
-  background-image:linear-gradient(168deg,var(--glass-highlight),transparent 48%,var(--glass-shade))
+:is(#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a:not([aria-current=page]),.gallery-toggle,.download-toggle,#screenshotPreview .panel-close):hover:not(:disabled){
+  background:linear-gradient(145deg,var(--glass-lift),transparent 70%) var(--glass-hover)
 }
-/* Keep the selected app's existing brand color, avoiding a bright white wash. */
-nav#apps:not([data-compact=true]) a[aria-current=page],nav#apps:not([data-compact=true]) a[aria-current=page]:hover{
-  background-image:linear-gradient(168deg,rgba(255,255,255,.06),transparent 50%,rgba(0,0,0,.055))
-}
-/* The original shared menus can overlap private previews. Use a self-contained,
-   opaque glass-like material instead of sampling the screenshot beneath them. */
+/* Selected app and primary actions retain their existing solid brand color. */
+nav#apps:not([data-compact=true]) a[aria-current=page],nav#apps:not([data-compact=true]) a[aria-current=page]:hover{background-image:none;box-shadow:none}
+/* Menus can overlap private previews: use the same self-contained material and
+   only a normal detached-menu shadow, no inset glints or backdrop sampling. */
 :is(.appearance-menu,#accountMenu,#moreMenu,.download-links,.update-links,.gallery-menu-links,nav#apps[data-compact=true]){
-  background:var(--bg);
-  background-image:linear-gradient(150deg,var(--glass-highlight),transparent 55%,var(--glass-shade));
-  box-shadow:inset 0 1px 0 var(--glass-menu-rim),inset 0 -1px 0 var(--glass-lower),0 12px 32px rgba(0,0,0,.18);
+  background:linear-gradient(145deg,var(--glass-lift),transparent 70%) var(--glass-surface);
+  border-color:var(--glass-edge);box-shadow:0 8px 24px rgba(0,0,0,.16);
   backdrop-filter:none;-webkit-backdrop-filter:none
 }
 #screenshotPreview::backdrop{backdrop-filter:none;-webkit-backdrop-filter:none}
@@ -169,6 +166,10 @@ nav#apps:not([data-compact=true]) a[aria-current=page],nav#apps:not([data-compac
      .appearance-menu,#accountMenu,#moreMenu,.download-links,.update-links,.gallery-menu-links,nav#apps[data-compact=true]){
     background-image:none!important;box-shadow:none
   }
+}
+
+@media(prefers-contrast:more),(forced-colors:active){
+  :is(#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a,.gallery-toggle,.download-toggle,#screenshotPreview .panel-close,.batch-app-option,.appearance-menu,#accountMenu,#moreMenu,.download-links,.update-links,.gallery-menu-links,nav#apps[data-compact=true]){border-color:var(--text-2)}
 }
 
 @media(max-width:680px){.account{gap:6px}.account .appearance-trigger{width:44px;height:44px}.account .appearance-host{flex:none}}

@@ -135,17 +135,18 @@ nav#apps:not([data-compact=true]) .filter-check{display:none}
 /* All selects reserve the leading checkmark; action menus do not reserve an empty gutter. */
 @media(prefers-reduced-transparency:reduce){:is(.appearance-menu,#accountMenu,#moreMenu,.download-links,.update-links,.gallery-menu-links,nav#apps[data-compact=true]){background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none}}
 
+.account .appearance-trigger{width:44px;height:44px;min-width:44px;min-height:44px;border-radius:50%}
 /* One quiet, neutral glass-inspired material. The opaque local surface
    avoids compositing private previews; a very slight tonal lift, not a doubled
    rim or shadow, distinguishes controls from their parent. */
 :root{--glass-surface:#F6F6F5;--glass-hover:#EFEFED;--glass-edge:#E0E1DE;--glass-lift:rgba(255,255,255,.045)}
 :root[data-theme=dark]{--glass-surface:#2C2E31;--glass-hover:#333538;--glass-edge:#3A3C3F;--glass-lift:rgba(255,255,255,.045)}
 @media(prefers-color-scheme:dark){:root:not([data-theme]){--glass-surface:#2C2E31;--glass-hover:#333538;--glass-edge:#3A3C3F;--glass-lift:rgba(255,255,255,.045)}}
-:is(#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a:not([aria-current=page]),.gallery-toggle,.download-toggle,#screenshotPreview .panel-close,.batch-app-option:not(:has(input:checked))){
+:is(#accountButton,.account .appearance-trigger,#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a:not([aria-current=page]),.gallery-toggle,.download-toggle,#screenshotPreview .panel-close,.batch-app-option:not(:has(input:checked))){
   background:linear-gradient(145deg,var(--glass-lift),transparent 70%) var(--glass-surface);
   border-color:var(--glass-edge);box-shadow:none;
 }
-:is(#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a:not([aria-current=page]),.gallery-toggle,.download-toggle,#screenshotPreview .panel-close):hover:not(:disabled){
+:is(#accountButton,.account .appearance-trigger,#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a:not([aria-current=page]),.gallery-toggle,.download-toggle,#screenshotPreview .panel-close):hover:not(:disabled){
   background:linear-gradient(145deg,var(--glass-lift),transparent 70%) var(--glass-hover)
 }
 /* Selected app and primary actions retain semantic color as a fallback. */
@@ -159,17 +160,17 @@ nav#apps:not([data-compact=true]) a[aria-current=page],nav#apps:not([data-compac
 }
 #screenshotPreview::backdrop{backdrop-filter:none;-webkit-backdrop-filter:none}
 @media(prefers-reduced-motion:reduce){
-  :is(#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a,.gallery-toggle,.download-toggle,#screenshotPreview .panel-close,.batch-app-option){transition:none}
+  :is(#accountButton,.account .appearance-trigger,#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a,.gallery-toggle,.download-toggle,#screenshotPreview .panel-close,.batch-app-option){transition:none}
 }
 @media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){
-  :is(#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a,.gallery-toggle,.download-toggle,#screenshotPreview .panel-close,.batch-app-option,
+  :is(#accountButton,.account .appearance-trigger,#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a,.gallery-toggle,.download-toggle,#screenshotPreview .panel-close,.batch-app-option,
      .appearance-menu,#accountMenu,#moreMenu,.download-links,.update-links,.gallery-menu-links,nav#apps[data-compact=true]){
     background-image:none!important;box-shadow:none
   }
 }
 
 @media(prefers-contrast:more),(forced-colors:active){
-  :is(#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a,.gallery-toggle,.download-toggle,#screenshotPreview .panel-close,.batch-app-option,.appearance-menu,#accountMenu,#moreMenu,.download-links,.update-links,.gallery-menu-links,nav#apps[data-compact=true]){border-color:var(--text-2)}
+  :is(#accountButton,.account .appearance-trigger,#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a,.gallery-toggle,.download-toggle,#screenshotPreview .panel-close,.batch-app-option,.appearance-menu,#accountMenu,#moreMenu,.download-links,.update-links,.gallery-menu-links,nav#apps[data-compact=true]){border-color:var(--text-2)}
 }
 
 
@@ -179,19 +180,19 @@ nav#apps:not([data-compact=true]) a[aria-current=page],nav#apps:not([data-compac
 :root[data-theme=dark]{--mat-pill:url('/ui/glass/dark-pill.webp');--mat-circle:url('/ui/glass/dark-circle.webp');--mat-selector:url('/ui/glass/dark-selector.webp');--mat-menu:url('/ui/glass/dark-menu.webp');--mat-download:url('/ui/glass/dark-download.webp');}
 :root[data-theme=light]{--mat-pill:url('/ui/glass/light-pill.webp');--mat-circle:url('/ui/glass/light-circle.webp');--mat-selector:url('/ui/glass/light-selector.webp');--mat-menu:url('/ui/glass/light-menu.webp');--mat-download:url('/ui/glass/light-download.webp');}
 @supports(border-image-slice:fill 1){
-:root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) :where(#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a:not([aria-current=page]),.gallery-toggle,.download-toggle,#screenshotPreview .panel-close){position:relative;isolation:isolate}
+:root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) :where(#accountButton,.account .appearance-trigger,#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a:not([aria-current=page]),.gallery-toggle,.download-toggle,#screenshotPreview .panel-close){position:relative;isolation:isolate}
 :root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) :where(.appearance-menu,#accountMenu,#moreMenu,.download-links,.update-links,.gallery-menu-links,nav#apps[data-compact=true]){isolation:isolate}
-:root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) :where(#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a:not([aria-current=page]),.gallery-toggle,.download-toggle,#screenshotPreview .panel-close,.appearance-menu,#accountMenu,#moreMenu,.download-links,.update-links,.gallery-menu-links,nav#apps[data-compact=true]){background:none!important;border-color:transparent!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
-:root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) :where(#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a:not([aria-current=page]),.gallery-toggle,.download-toggle,#screenshotPreview .panel-close,.appearance-menu,#accountMenu,#moreMenu,.download-links,.update-links,.gallery-menu-links,nav#apps[data-compact=true])::before{content:"";position:absolute;inset:-1px;z-index:-1;pointer-events:none;border:solid transparent;border-width:16px 22px;border-image-source:var(--mat-pill);border-image-slice:32 44 fill;border-image-repeat:stretch;clip-path:inset(0 round var(--mat-radius,999px))}
-:root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) :where(#moreButton,#screenshotPreview .panel-close)::before{border:0;background:var(--mat-circle) center/100% 100% no-repeat}
+:root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) :where(#accountButton,.account .appearance-trigger,#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a:not([aria-current=page]),.gallery-toggle,.download-toggle,#screenshotPreview .panel-close,.appearance-menu,#accountMenu,#moreMenu,.download-links,.update-links,.gallery-menu-links,nav#apps[data-compact=true]){background:none!important;border-color:transparent!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+:root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) :where(#accountButton,.account .appearance-trigger,#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a:not([aria-current=page]),.gallery-toggle,.download-toggle,#screenshotPreview .panel-close,.appearance-menu,#accountMenu,#moreMenu,.download-links,.update-links,.gallery-menu-links,nav#apps[data-compact=true])::before{content:"";position:absolute;inset:-1px;z-index:-1;pointer-events:none;border:solid transparent;border-width:16px 22px;border-image-source:var(--mat-pill);border-image-slice:32 44 fill;border-image-repeat:stretch;clip-path:inset(0 round var(--mat-radius,999px))}
+:root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) :where(#accountButton,.account .appearance-trigger,#moreButton,#screenshotPreview .panel-close)::before{border:0;background:var(--mat-circle) center/100% 100% no-repeat}
 :root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) .gallery-toggle::before{--mat-radius:8px;border-width:10px 12px;border-image-source:var(--mat-selector);border-image-slice:20 24 fill}
 :root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) :where(.appearance-menu,#accountMenu,#moreMenu,.download-links,.update-links,.gallery-menu-links,nav#apps[data-compact=true])::before{--mat-radius:16px;border-width:20px;border-image-source:var(--mat-menu);border-image-slice:40 fill}
 :root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) .download-toggle::before{border-image-source:var(--mat-download);border-image-slice:32 44 fill}
-:root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) :where(#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a:not([aria-current=page]),.gallery-toggle,.download-toggle,#screenshotPreview .panel-close):hover:not(:disabled)::before{filter:brightness(1.04)}
+:root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) :where(#accountButton,.account .appearance-trigger,#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a:not([aria-current=page]),.gallery-toggle,.download-toggle,#screenshotPreview .panel-close):hover:not(:disabled)::before{filter:brightness(1.04)}
 }
 @media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){
-:root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) :where(#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a:not([aria-current=page]),.gallery-toggle,.download-toggle,#screenshotPreview .panel-close,.appearance-menu,#accountMenu,#moreMenu,.download-links,.update-links,.gallery-menu-links,nav#apps[data-compact=true])::before{content:none!important}
-:root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) :where(#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a:not([aria-current=page]),.gallery-toggle,.download-toggle,#screenshotPreview .panel-close,.appearance-menu,#accountMenu,#moreMenu,.download-links,.update-links,.gallery-menu-links,nav#apps[data-compact=true]){background:var(--glass-surface)!important;border-color:var(--text-2)!important;box-shadow:none!important}
+:root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) :where(#accountButton,.account .appearance-trigger,#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a:not([aria-current=page]),.gallery-toggle,.download-toggle,#screenshotPreview .panel-close,.appearance-menu,#accountMenu,#moreMenu,.download-links,.update-links,.gallery-menu-links,nav#apps[data-compact=true])::before{content:none!important}
+:root:is([data-theme=light][data-glass-ready=light],[data-theme=dark][data-glass-ready=dark]) :where(#accountButton,.account .appearance-trigger,#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a:not([aria-current=page]),.gallery-toggle,.download-toggle,#screenshotPreview .panel-close,.appearance-menu,#accountMenu,#moreMenu,.download-links,.update-links,.gallery-menu-links,nav#apps[data-compact=true]){background:var(--glass-surface)!important;border-color:var(--text-2)!important;box-shadow:none!important}
 }
 
 /* Genuine tinted material uses the same synthetic shader and opaque private-safe face. */

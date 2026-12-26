@@ -130,7 +130,7 @@ test('desktop and mobile: choose and confirm a destination directly',async()=>{
  // Glass is paint-only, not a snapshot/backdrop sampler. Test the actual Worker
  // fixture in both appearances and rotated/narrow widths; retain primary colors,
  // unmodified screenshots, no canvas or new renderer and no dimensional changes.
- const glassSelectors='#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a,.gallery-toggle,.download-toggle';
+ const glassSelectors='#accountButton,.account .appearance-trigger,#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a,.gallery-toggle,.download-toggle';
  const glassState=()=>page.locator(glassSelectors).evaluateAll(els=>els.filter(e=>e.getBoundingClientRect().height>0).map(e=>{const s=getComputedStyle(e),paint=getComputedStyle(e,'::before');return {label:e.textContent||e.id||e.getAttribute('aria-label'),image:s.backgroundImage,bg:s.backgroundColor,backdrop:s.backdropFilter||s.webkitBackdropFilter,shadow:s.boxShadow,selected:e.getAttribute('aria-current')==='page',disabled:e.disabled,paint:paint.borderImageSource!=='none'?paint.borderImageSource:paint.backgroundImage,pointer:paint.pointerEvents}}));
  const awaitGlass=()=>page.waitForFunction(()=>document.documentElement.dataset.glassReady===document.documentElement.dataset.theme&&document.documentElement.dataset.accentGlassReady===document.documentElement.dataset.theme);
  const assertGlass=async()=>{await awaitGlass();await page.waitForFunction(sel=>[...document.querySelectorAll(sel)].filter(e=>e.getBoundingClientRect().height>0).every(e=>e.getAttribute("aria-current")==="page"?getComputedStyle(e).backgroundColor==="rgba(0, 0, 0, 0)":getComputedStyle(e).backgroundColor==="rgba(0, 0, 0, 0)"),glassSelectors);const controls=await glassState();assert.ok(controls.length>=4);for(const c of controls){assert.equal(c.image,'none');if(c.selected){assert.equal(c.bg,'rgba(0, 0, 0, 0)',JSON.stringify(c));assert.match(c.paint,/primary-brand\.webp/);assert.equal(c.pointer,'none')}else{assert.equal(c.bg,'rgba(0, 0, 0, 0)');assert.match(c.paint,/\/ui\/glass\/(light|dark)-(pill|circle|selector|download)\.webp/);assert.equal(c.pointer,'none')}assert.equal(c.backdrop,'none');assert.equal(c.shadow,'none')}};
@@ -142,6 +142,10 @@ test('desktop and mobile: choose and confirm a destination directly',async()=>{
    assert.equal(await page.locator('.screenshot-tile').first().evaluate(e=>getComputedStyle(e).backgroundImage),'none');
    assert.equal(await page.locator('#capture').evaluate(e=>getComputedStyle(e).backgroundImage),'none');
    assert.equal(await page.locator('.update-toggle').first().evaluate(e=>getComputedStyle(e).backgroundImage),'none');
+   for(const id of ['#accountButton','.account .appearance-trigger']){
+    const button=page.locator(id);const bounds=await button.boundingBox();assert.equal(bounds.width,44);assert.equal(bounds.height,44);
+    assert.match(await button.evaluate(e=>getComputedStyle(e,'::before').backgroundImage),/\/ui\/glass\/(dark|light)-circle\.webp/);
+   }
    assert.equal(await page.locator('canvas').count(),0);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   }
   // Sample rendered paint away from text on synthetic controls. No harsh

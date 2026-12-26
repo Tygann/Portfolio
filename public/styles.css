@@ -1022,7 +1022,8 @@ html:has(.app-site) { scroll-padding-top: 92px; }
 
 
 /* Genuine offline-baked, lossless material; see scripts/marketing-glass.
-   No live backdrop reads, no extra border/shadow over the optical surface.
+   Action faces remain opaque; no extra border/shadow over the optical surface.
+   The public floating header alone may filter its visible backdrop.
    Only actual controls and the detached app header opt in. */
 :root[data-theme="light"]{--site-glass-circle:url('/icons/glass/v1/light-circle.webp');--site-glass-primary:url('/icons/glass/v1/light-primary-brand.webp');--site-glass-professional:url('/icons/glass/v1/light-professional.webp')}
 :root[data-theme="light"] .accent-iwatch{--site-glass-primary:url('/icons/glass/v1/light-primary-iwatch.webp')}
@@ -1051,11 +1052,21 @@ html:has(.app-site) { scroll-padding-top: 92px; }
 :root:is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .app-site .nav-floating .nav-inner{position:relative;isolation:isolate;background:none!important;border-color:transparent!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;transition-property:transform,border-radius}
 :root:is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .app-site .nav-floating .nav-inner::before{content:"";position:absolute;inset:-1px;pointer-events:none;z-index:-1;border:solid transparent;border-width:20px 24px;border-image:var(--site-glass-header) 40 48 fill stretch;clip-path:inset(0 round 24px)}
 }
+/* The public header can safely reveal the page underneath. Keep the genuine
+   baked optics as one partially transparent face over native backdrop blur.
+   Unsupported engines retain the full opaque optical plate and its contrast. */
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+:root[data-theme="light"]{--site-header-face-opacity:.64;--site-header-backdrop:blur(10px) saturate(125%)}
+:root[data-theme="dark"]{--site-header-face-opacity:.78;--site-header-backdrop:blur(10px) saturate(125%) brightness(.65)}
+:root:is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .app-site .nav-floating .nav-inner{backdrop-filter:var(--site-header-backdrop)!important;-webkit-backdrop-filter:var(--site-header-backdrop)!important}
+:root:is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .app-site .nav-floating .nav-inner::before{opacity:var(--site-header-face-opacity)}
+}
 @media (prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active) {
+.app-site .nav-floating .nav-inner{background:var(--bg);border-color:var(--text-2);backdrop-filter:none;-webkit-backdrop-filter:none}
 :root:is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) :where(.button,.professional-pill,.nav-links > .pill)::after,:root:is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .app-site .nav-floating .nav-inner::before{content:none!important}
 :root:is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) :where(.button,.nav-links > .pill){background:var(--button)!important;background-clip:border-box!important;border-color:var(--on-button)!important}
 :root:is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .professional-pill{background:var(--professional-surface)!important;background-clip:border-box!important;border-color:var(--professional-foreground)!important}
-:root:is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .app-site .nav-floating .nav-inner{background:var(--bg)!important;border-color:var(--text-2)!important}
+:root:is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .app-site .nav-floating .nav-inner{background:var(--bg)!important;border-color:var(--text-2)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 }
 
 /* Standalone header icon controls, not links or controls within a glass header. */

@@ -131,7 +131,7 @@
       const img = new Image();
       // New primary shader faces use a versioned URL so an existing browser
       // cannot reuse the old inverse-tone material after an ordinary refresh.
-      img.src = '/icons/glass/v1/' + theme + '-' + name + '.webp' + (name.startsWith('primary-') ? '?v=2' : '');
+      img.src = '/icons/glass/v1/' + theme + '-' + name + '.webp' + (name.startsWith('primary-') ? (theme==='dark'?'?v=3':'?v=2') : '');
       return img.decode().then(() => img);
     })).catch(() => null);
     loading.set(theme, promise);

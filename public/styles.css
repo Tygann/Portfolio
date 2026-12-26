@@ -91,8 +91,8 @@
     --nav-bg: rgba(25, 26, 28, 0.74);
     --device: #0D0E10;
     --accent: #ACC8EA;
-    --button: #ACC8EA;
-    --on-button: #172536;
+    --button: #345F91;
+    --on-button: #FFFFFF;
     --glow: rgba(97, 128, 167, 0.18);
     --field: radial-gradient(560px 520px at 10% -4%, rgba(97, 128, 167, 0.18), transparent 70%),
       radial-gradient(520px 480px at 92% 2%, rgba(160, 145, 123, 0.10), transparent 70%),
@@ -109,8 +109,8 @@
     --nav-bg: rgba(25, 26, 28, 0.74);
     --device: #0D0E10;
     --accent: #ACC8EA;
-    --button: #ACC8EA;
-    --on-button: #172536;
+    --button: #345F91;
+    --on-button: #FFFFFF;
     --glow: rgba(97, 128, 167, 0.18);
     --field: radial-gradient(560px 520px at 10% -4%, rgba(97, 128, 167, 0.18), transparent 70%),
       radial-gradient(520px 480px at 92% 2%, rgba(160, 145, 123, 0.10), transparent 70%),
@@ -144,8 +144,8 @@
     --hairline: rgba(255, 255, 255, 0.07);
     --nav-bg: rgba(1, 28, 36, 0.72);
     --accent: #2FE0E6;
-    --button: #2FE0E6;
-    --on-button: #011C24;
+    --button: #086D75;
+    --on-button: #FFFFFF;
     --glow: rgba(10, 176, 192, 0.38);
     --field: radial-gradient(520px 520px at 12% -2%, rgba(10, 176, 192, 0.38), transparent 70%),
       radial-gradient(480px 480px at 92% 4%, rgba(28, 110, 116, 0.34), transparent 70%),
@@ -161,8 +161,8 @@
     --hairline: rgba(255, 255, 255, 0.07);
     --nav-bg: rgba(1, 28, 36, 0.72);
     --accent: #2FE0E6;
-    --button: #2FE0E6;
-    --on-button: #011C24;
+    --button: #086D75;
+    --on-button: #FFFFFF;
     --glow: rgba(10, 176, 192, 0.38);
     --field: radial-gradient(520px 520px at 12% -2%, rgba(10, 176, 192, 0.38), transparent 70%),
       radial-gradient(480px 480px at 92% 4%, rgba(28, 110, 116, 0.34), transparent 70%),
@@ -198,8 +198,8 @@
     --nav-bg: rgba(28, 9, 11, 0.74);
     --device: #0D0304;
     --accent: #F5D477;
-    --button: #F5D477;
-    --on-button: #321416;
+    --button: #80631A;
+    --on-button: #FFFFFF;
     --glow: rgba(173, 32, 39, 0.34);
     --field: radial-gradient(560px 520px at 10% -4%, rgba(173, 32, 39, 0.36), transparent 70%),
       radial-gradient(520px 480px at 92% 2%, rgba(245, 212, 119, 0.14), transparent 70%),
@@ -216,8 +216,8 @@
     --nav-bg: rgba(28, 9, 11, 0.74);
     --device: #0D0304;
     --accent: #F5D477;
-    --button: #F5D477;
-    --on-button: #321416;
+    --button: #80631A;
+    --on-button: #FFFFFF;
     --glow: rgba(173, 32, 39, 0.34);
     --field: radial-gradient(560px 520px at 10% -4%, rgba(173, 32, 39, 0.36), transparent 70%),
       radial-gradient(520px 480px at 92% 2%, rgba(245, 212, 119, 0.14), transparent 70%),
@@ -271,8 +271,8 @@
     --nav-bg: rgba(11, 21, 38, 0.74);
     --device: #060D18;
     --accent: #9EDFEF;
-    --button: #9EDFEF;
-    --on-button: #0B2545;
+    --button: #185C70;
+    --on-button: #FFFFFF;
     --glow: rgba(46, 107, 194, 0.35);
     --field: radial-gradient(560px 520px at 10% -4%, rgba(46, 107, 194, 0.34), transparent 70%),
       radial-gradient(520px 480px at 92% 2%, rgba(109, 198, 221, 0.08), transparent 70%),
@@ -288,8 +288,8 @@
     --nav-bg: rgba(12, 22, 40, 0.74);
     --device: #070D18;
     --accent: #9CCBFF;
-    --button: #9CCBFF;
-    --on-button: #102A4C;
+    --button: #315E99;
+    --on-button: #FFFFFF;
     --glow: rgba(57, 137, 249, 0.35);
     --field: radial-gradient(560px 520px at 10% -4%, rgba(57, 137, 249, 0.42), transparent 70%),
       radial-gradient(520px 480px at 92% 2%, rgba(155, 192, 228, 0.10), transparent 70%),
@@ -306,8 +306,8 @@
     --nav-bg: rgba(11, 21, 38, 0.74);
     --device: #060D18;
     --accent: #9EDFEF;
-    --button: #9EDFEF;
-    --on-button: #0B2545;
+    --button: #185C70;
+    --on-button: #FFFFFF;
     --glow: rgba(46, 107, 194, 0.35);
     --field: radial-gradient(560px 520px at 10% -4%, rgba(46, 107, 194, 0.34), transparent 70%),
       radial-gradient(520px 480px at 92% 2%, rgba(109, 198, 221, 0.08), transparent 70%),
@@ -323,8 +323,8 @@
     --nav-bg: rgba(12, 22, 40, 0.74);
     --device: #070D18;
     --accent: #9CCBFF;
-    --button: #9CCBFF;
-    --on-button: #102A4C;
+    --button: #315E99;
+    --on-button: #FFFFFF;
     --glow: rgba(57, 137, 249, 0.35);
     --field: radial-gradient(560px 520px at 10% -4%, rgba(57, 137, 249, 0.42), transparent 70%),
       radial-gradient(520px 480px at 92% 2%, rgba(155, 192, 228, 0.10), transparent 70%),
@@ -375,18 +375,18 @@
 .accent-iwatch    { --accent: #0A74DC; --button: #0A74DC; --on-button: #FFFFFF; --glow: rgba(58, 168, 255, 0.20); }
 
 @media (prefers-color-scheme: dark) {
-:where(:root:not([data-theme])) .accent-reeve { --accent: #2FE0E6; --button: #2FE0E6; --on-button: #011C24; --glow: rgba(10, 176, 192, 0.38); }
-:where(:root:not([data-theme])) .accent-dishfork { --accent: #DE7A57; --button: #DE7A57; --on-button: #201C19; --glow: rgba(182, 73, 46, 0.35); }
-:where(:root:not([data-theme])) .accent-renfo { --accent: #E6C35C; --button: #E6C35C; --on-button: #2A1F02; --glow: rgba(140, 47, 57, 0.45); }
-:where(:root:not([data-theme])) .accent-homestead { --accent: #9ED8F0; --button: #9ED8F0; --on-button: #0A2A55; --glow: rgba(31, 123, 230, 0.40); }
-:where(:root:not([data-theme])) .accent-iwatch { --accent: #4DB2FF; --button: #4DB2FF; --on-button: #021A33; --glow: rgba(58, 168, 255, 0.36); }
+:where(:root:not([data-theme])) .accent-reeve { --accent: #2FE0E6; --button: #086D75; --on-button: #FFFFFF; --glow: rgba(10, 176, 192, 0.38); }
+:where(:root:not([data-theme])) .accent-dishfork { --accent: #DE7A57; --button: #9A452A; --on-button: #FFFFFF; --glow: rgba(182, 73, 46, 0.35); }
+:where(:root:not([data-theme])) .accent-renfo { --accent: #E6C35C; --button: #856A18; --on-button: #FFFFFF; --glow: rgba(140, 47, 57, 0.45); }
+:where(:root:not([data-theme])) .accent-homestead { --accent: #9ED8F0; --button: #176078; --on-button: #FFFFFF; --glow: rgba(31, 123, 230, 0.40); }
+:where(:root:not([data-theme])) .accent-iwatch { --accent: #4DB2FF; --button: #0B5BA9; --on-button: #FFFFFF; --glow: rgba(58, 168, 255, 0.36); }
 }
 
-:where(:root[data-theme="dark"]) .accent-reeve { --accent: #2FE0E6; --button: #2FE0E6; --on-button: #011C24; --glow: rgba(10, 176, 192, 0.38); }
-:where(:root[data-theme="dark"]) .accent-dishfork { --accent: #DE7A57; --button: #DE7A57; --on-button: #201C19; --glow: rgba(182, 73, 46, 0.35); }
-:where(:root[data-theme="dark"]) .accent-renfo { --accent: #E6C35C; --button: #E6C35C; --on-button: #2A1F02; --glow: rgba(140, 47, 57, 0.45); }
-:where(:root[data-theme="dark"]) .accent-homestead { --accent: #9ED8F0; --button: #9ED8F0; --on-button: #0A2A55; --glow: rgba(31, 123, 230, 0.40); }
-:where(:root[data-theme="dark"]) .accent-iwatch { --accent: #4DB2FF; --button: #4DB2FF; --on-button: #021A33; --glow: rgba(58, 168, 255, 0.36); }
+:where(:root[data-theme="dark"]) .accent-reeve { --accent: #2FE0E6; --button: #086D75; --on-button: #FFFFFF; --glow: rgba(10, 176, 192, 0.38); }
+:where(:root[data-theme="dark"]) .accent-dishfork { --accent: #DE7A57; --button: #9A452A; --on-button: #FFFFFF; --glow: rgba(182, 73, 46, 0.35); }
+:where(:root[data-theme="dark"]) .accent-renfo { --accent: #E6C35C; --button: #856A18; --on-button: #FFFFFF; --glow: rgba(140, 47, 57, 0.45); }
+:where(:root[data-theme="dark"]) .accent-homestead { --accent: #9ED8F0; --button: #176078; --on-button: #FFFFFF; --glow: rgba(31, 123, 230, 0.40); }
+:where(:root[data-theme="dark"]) .accent-iwatch { --accent: #4DB2FF; --button: #0B5BA9; --on-button: #FFFFFF; --glow: rgba(58, 168, 255, 0.36); }
 
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -1036,15 +1036,15 @@ html:has(.app-site) { scroll-padding-top: 92px; }
 :root[data-theme="light"] .theme-iwatch{--site-glass-primary:url('/icons/glass/v1/light-primary-app-iwatch.webp?v=2');--site-glass-header:url('/icons/glass/v1/light-header-iwatch.webp')}
 :root[data-theme="light"] .theme-homestead{--site-glass-primary:url('/icons/glass/v1/light-primary-app-homestead.webp?v=2');--site-glass-header:url('/icons/glass/v1/light-header-homestead.webp')}
 :root[data-theme="light"] .theme-renfo{--site-glass-primary:url('/icons/glass/v1/light-primary-app-renfo.webp?v=2');--site-glass-header:url('/icons/glass/v1/light-header-renfo.webp')}
-:root[data-theme="dark"]{--site-glass-circle:url('/icons/glass/v1/dark-circle.webp');--site-glass-primary:url('/icons/glass/v1/dark-primary-brand.webp?v=2');--site-glass-professional:url('/icons/glass/v1/dark-professional.webp')}
-:root[data-theme="dark"] .accent-iwatch{--site-glass-primary:url('/icons/glass/v1/dark-primary-iwatch.webp?v=2')}
-:root[data-theme="dark"] .accent-homestead{--site-glass-primary:url('/icons/glass/v1/dark-primary-homestead.webp?v=2')}
-:root[data-theme="dark"] .accent-renfo{--site-glass-primary:url('/icons/glass/v1/dark-primary-renfo.webp?v=2')}
-:root[data-theme="dark"] .accent-reeve{--site-glass-primary:url('/icons/glass/v1/dark-primary-reeve.webp?v=2')}
-:root[data-theme="dark"] .accent-dishfork{--site-glass-primary:url('/icons/glass/v1/dark-primary-dishfork.webp?v=2')}
-:root[data-theme="dark"] .theme-iwatch{--site-glass-primary:url('/icons/glass/v1/dark-primary-app-iwatch.webp?v=2');--site-glass-header:url('/icons/glass/v1/dark-header-iwatch.webp')}
-:root[data-theme="dark"] .theme-homestead{--site-glass-primary:url('/icons/glass/v1/dark-primary-app-homestead.webp?v=2');--site-glass-header:url('/icons/glass/v1/dark-header-homestead.webp')}
-:root[data-theme="dark"] .theme-renfo{--site-glass-primary:url('/icons/glass/v1/dark-primary-app-renfo.webp?v=2');--site-glass-header:url('/icons/glass/v1/dark-header-renfo.webp')}
+:root[data-theme="dark"]{--site-glass-circle:url('/icons/glass/v1/dark-circle.webp');--site-glass-primary:url('/icons/glass/v1/dark-primary-brand.webp?v=3');--site-glass-professional:url('/icons/glass/v1/dark-professional.webp')}
+:root[data-theme="dark"] .accent-iwatch{--site-glass-primary:url('/icons/glass/v1/dark-primary-iwatch.webp?v=3')}
+:root[data-theme="dark"] .accent-homestead{--site-glass-primary:url('/icons/glass/v1/dark-primary-homestead.webp?v=3')}
+:root[data-theme="dark"] .accent-renfo{--site-glass-primary:url('/icons/glass/v1/dark-primary-renfo.webp?v=3')}
+:root[data-theme="dark"] .accent-reeve{--site-glass-primary:url('/icons/glass/v1/dark-primary-reeve.webp?v=3')}
+:root[data-theme="dark"] .accent-dishfork{--site-glass-primary:url('/icons/glass/v1/dark-primary-dishfork.webp?v=3')}
+:root[data-theme="dark"] .theme-iwatch{--site-glass-primary:url('/icons/glass/v1/dark-primary-app-iwatch.webp?v=3');--site-glass-header:url('/icons/glass/v1/dark-header-iwatch.webp')}
+:root[data-theme="dark"] .theme-homestead{--site-glass-primary:url('/icons/glass/v1/dark-primary-app-homestead.webp?v=3');--site-glass-header:url('/icons/glass/v1/dark-header-homestead.webp')}
+:root[data-theme="dark"] .theme-renfo{--site-glass-primary:url('/icons/glass/v1/dark-primary-app-renfo.webp?v=3');--site-glass-header:url('/icons/glass/v1/dark-header-renfo.webp')}
 @supports (border-image-slice: fill 1) {
 :root:where(:not([data-site-glass-quiet])):is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) :where(.button,.professional-pill,.nav-links > .pill){position:relative;isolation:isolate;background:var(--button)!important;background-clip:content-box!important;border-color:transparent!important;box-shadow:none!important;transition-property:transform,filter}
 :root:where(:not([data-site-glass-quiet])):is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .professional-pill{background:var(--professional-surface)!important;background-clip:content-box!important}
@@ -1072,13 +1072,13 @@ html:has(.app-site) { scroll-padding-top: 92px; }
 :root:where(:not([data-site-glass-quiet])):is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .app-site .nav-floating .nav-inner{background:var(--bg)!important;border-color:var(--text-2)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 }
 
-/* Standalone header icon controls, not links or controls within a glass header. */
+/* The same standalone appearance control stays glass when its app header floats. */
 @supports (border-image-slice: fill 1) {
-:root:where(:not([data-site-glass-quiet])):is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .nav:not(.nav-floating) :where(.appearance-trigger,.navigation-toggle){position:relative;isolation:isolate;background:none!important;box-shadow:none!important;border-color:transparent!important;transition-property:transform,filter}
-:root:where(:not([data-site-glass-quiet])):is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .nav:not(.nav-floating) :where(.appearance-trigger,.navigation-toggle)::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--site-glass-circle) center/100% 100% no-repeat;clip-path:circle(50%)}
+:root:where(:not([data-site-glass-quiet])):is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .nav :where(.appearance-trigger,.navigation-toggle){position:relative;isolation:isolate;background:none!important;box-shadow:none!important;border-color:transparent!important;transition-property:transform,filter}
+:root:where(:not([data-site-glass-quiet])):is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .nav :where(.appearance-trigger,.navigation-toggle)::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--site-glass-circle) center/100% 100% no-repeat;clip-path:circle(50%)}
 }
 @media (prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active) {
-:root:where(:not([data-site-glass-quiet])):is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .nav:not(.nav-floating) :where(.appearance-trigger,.navigation-toggle)::before{content:none!important}
+:root:where(:not([data-site-glass-quiet])):is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .nav :where(.appearance-trigger,.navigation-toggle)::before{content:none!important}
 }
 
 /* Independent solid fallback when a resumed browser's CSS media cache or

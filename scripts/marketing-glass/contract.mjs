@@ -12,7 +12,8 @@ export const neutralPalettes={
  light:{field:['#e9eff7','#f8f7f4','#e3e3df'],card:['#ffffff','#e8e9eb','#f8f7f4']}
 };
 // Preserve semantic accent families, but tint the actual optical face over
-// the same neutral synthetic source field as Studio. Using the current theme
+// the same neutral synthetic source field as Studio. Dark primary tints are
+// deep enough for the white labels used in both appearances. Using the current theme
 // tone prevents the pale nighttime source plate from clipping its glass rim.
 export const primaryTint={
  light:{
@@ -21,9 +22,9 @@ export const primaryTint={
   'primary-app-renfo':'#8A1825','primary-app-homestead':'#214F90','primary-app-iwatch':'#174A9E'
  },
  dark:{
-  'primary-brand':'#94C4FF','primary-iwatch':'#4DB2FF','primary-homestead':'#9ED8F0','primary-renfo':'#E6C35C',
-  'primary-reeve':'#2FE0E6','primary-dishfork':'#F29878',
-  'primary-app-renfo':'#F5D477','primary-app-homestead':'#9EDFEF','primary-app-iwatch':'#9CCBFF'
+  'primary-brand':'#477CBF','primary-iwatch':'#0877CC','primary-homestead':'#247F9D','primary-renfo':'#A48124',
+  'primary-reeve':'#097F89','primary-dishfork':'#BA613B',
+  'primary-app-renfo':'#A18024','primary-app-homestead':'#2D8096','primary-app-iwatch':'#4A7BC0'
  }
 };
 export const headerPalettes={

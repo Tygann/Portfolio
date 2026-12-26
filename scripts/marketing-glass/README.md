@@ -28,3 +28,7 @@ no runtime WebGL, animation loop, DOM sampling, or dependency. Reduced
 transparency, greater contrast, no JS and failed asset decoding retain the
 original CSS surface. The already-allowed /icons/ route serves versioned
 synthetic assets without routing or security changes.
+
+Primary labels and icons use white in both appearances. The genuine dark
+tints are deeper versions of each semantic hue, and the CSS fallback uses
+contrast-safe deeper theme tokens rather than recoloring neutral controls.

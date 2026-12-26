@@ -215,14 +215,15 @@ test('baked glass surfaces preserve public actions, header geometry, and fallbac
     pointer: getComputedStyle(el,p).pointerEvents,
     shadow: getComputedStyle(el).boxShadow,
     filter: getComputedStyle(el).backdropFilter,
+    position: getComputedStyle(el).position,
   }), pseudo);
   for (const theme of ['light','dark']) {
     await page.emulateMedia({ colorScheme: theme });
     for (const route of ['/', '/renfo/', '/homestead/', '/iwatch/']) {
       await page.goto(route);
       await ready();
-      for (const width of [1440,390,320,844]) {
-        await page.setViewportSize({ width, height: width===844?390:900 });
+      for (const width of [1440,390,320,844,...(route==='/renfo/'?[811,797,799]:[])]) {
+        await page.setViewportSize({ width, height: [844,811,797,799].includes(width)?390:900 });
         const action=page.locator('.nav-links > .pill').first();
         await page.evaluate(() => scrollTo(0,0));
         await expect(page.locator('.nav')).not.toHaveClass(/nav-floating/);
@@ -243,6 +244,9 @@ test('baked glass surfaces preserve public actions, header geometry, and fallbac
           expect(header.pointer).toBe('none');
           expect(header.shadow).toBe('none');
           expect(header.filter).toBe('none');
+          // Landscape removes the previous transform containing block. The
+          // optical face must still be positioned against its own header.
+          expect(header.position).toBe('relative');
           expect(await appearance.evaluate(e=>getComputedStyle(e,'::before').content)).toBe('none');
           expect(await page.locator('.nav-name').evaluate(el => el.getBoundingClientRect().left)).toBeCloseTo(left,0);
         }
@@ -259,8 +263,12 @@ test('baked glass surfaces preserve public actions, header geometry, and fallbac
         // Layout after rapid landscape/portrait transitions is asynchronous.
         // Require the settled viewport's exact width, with diagnostics on failure.
         await expect.poll(() => page.evaluate(() => ({
-          width: innerWidth, overflow: Math.max(0,document.documentElement.scrollWidth-innerWidth)
-        })).then(x=>x.overflow), {message:route+' '+theme+' '+width+'px must not overflow after resize'}).toBe(0);
+          width: innerWidth, overflow: Math.max(0,document.documentElement.scrollWidth-innerWidth),
+          diagnostic:document.documentElement.scrollWidth>innerWidth?(() => {
+            const h=document.querySelector('.nav-inner'), p=getComputedStyle(h,'::before');
+            return {header:h.getBoundingClientRect().toJSON(),position:getComputedStyle(h).position,transform:getComputedStyle(h).transform,face:{width:p.width,left:p.left,right:p.right,content:p.content},bodyWidth:document.body.scrollWidth};
+          })():null
+        })).then(x=>{if(x.overflow)console.log('Optical layout overflow:',JSON.stringify({route,theme,width,...x}));return x.overflow}), {message:route+' '+theme+' '+width+'px must not overflow after resize'}).toBe(0);
         expect(await page.locator('canvas').count()).toBe(0);
         if(width===1440||width===390) {
           await page.screenshot({path:'.codex-previews/'+testInfo.project.name+'-glass-'+theme+'-'+(route.split('/')[1]||'portfolio')+'-'+width+'.png'});
@@ -283,4 +291,37 @@ test('baked glass surfaces preserve public actions, header geometry, and fallbac
   expect(fallback.image).toBe('none');
   await page.locator('.nav-links > .pill').focus();
   await expect(page.locator('.nav-links > .pill')).toBeFocused();
+});
+
+test('floating optical header stays inside its host in short landscape at fractional DPR', async ({ browser }) => {
+  for (const [scale, formerWidth] of [[1,811],[1.25,797],[2,799]]) {
+    const context=await browser.newContext({viewport:{width:formerWidth,height:390},deviceScaleFactor:scale,colorScheme:'light'});
+    const page=await context.newPage();
+    try {
+      await page.goto('http://127.0.0.1:8766/renfo/');
+      await expect.poll(()=>page.locator('html').getAttribute('data-site-glass-ready')).toBe('light');
+      await page.evaluate(()=>scrollTo({top:650,behavior:'instant'}));
+      await expect(page.locator('.nav')).toHaveClass(/nav-floating/);
+      for(const width of [formerWidth,844]){
+        await page.setViewportSize({width,height:390});
+        await expect.poll(()=>page.locator('.nav-inner').evaluate(h=>{const t=getComputedStyle(h).transform;return t==='none'||new DOMMatrix(t).isIdentity})).toBe(true);
+        const face=await page.locator('.nav-inner').evaluate(h=>{
+          const r=h.getBoundingClientRect(),p=getComputedStyle(h,'::before'),host=getComputedStyle(h);
+          const px=v=>parseFloat(v);
+          const w=px(p.width)+(p.boxSizing==='border-box'?0:px(p.borderLeftWidth)+px(p.borderRightWidth));
+          const hi=px(p.height)+(p.boxSizing==='border-box'?0:px(p.borderTopWidth)+px(p.borderBottomWidth));
+          return {hostWidth:r.width,hostHeight:r.height,faceWidth:w,faceHeight:hi,position:host.position,transform:host.transform,transformIdentity:host.transform==='none'||new DOMMatrix(host.transform).isIdentity,left:p.left,right:p.right,top:p.top,bottom:p.bottom,raster:p.borderImageSource};
+        });
+        expect(face.position).toBe('relative');
+        expect(face.transformIdentity).toBe(true);
+        expect(face.left).toBe('-1px');expect(face.right).toBe('-1px');
+        expect(face.top).toBe('-1px');expect(face.bottom).toBe('-1px');
+        expect(face.raster).toContain('light-header-renfo.webp');
+        expect(Math.abs(face.faceWidth-face.hostWidth)).toBeLessThan(1);
+        expect(Math.abs(face.faceHeight-face.hostHeight)).toBeLessThan(1);
+        await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
+        expect(await page.evaluate(()=>document.body.scrollWidth-innerWidth)).toBe(0);
+      }
+    } finally {await context.close()}
+  }
 });

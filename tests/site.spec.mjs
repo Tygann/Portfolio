@@ -217,6 +217,8 @@ test('baked glass surfaces preserve public actions, header geometry, and fallbac
     shadow: getComputedStyle(el).boxShadow,
     filter: getComputedStyle(el).backdropFilter,
     position: getComputedStyle(el).position,
+    opacity: Number(getComputedStyle(el,p).opacity),
+    neutral: el.classList.contains('professional-pill'),
   }), pseudo);
   for (const theme of ['light','dark']) {
     await page.emulateMedia({ colorScheme: theme });
@@ -255,8 +257,8 @@ test('baked glass surfaces preserve public actions, header geometry, and fallbac
         for (const el of await page.locator('.button,.professional-pill,.nav-links > .pill').all()) {
           if (!(await el.isVisible())) continue;
           const p=await paint(el,'::after');
-          expect(p.bg).not.toBe('rgba(0, 0, 0, 0)');
-          expect(p.backingClip).toBe('content-box');
+          if(p.neutral){expect(p.bg).not.toBe('rgba(0, 0, 0, 0)');expect(p.backingClip).toBe('content-box');expect(p.filter).toBe('none');expect(p.opacity).toBe(1);}
+          else{expect(p.bg).toBe('rgba(0, 0, 0, 0.54)');expect(p.filter).toContain('blur');expect(p.opacity).toBeLessThan(1);}
           expect(p.image).toContain('/icons/glass/v1/'+theme+'-');
           expect(p.pointer).toBe('none');
           expect(p.shadow).toBe('none');
@@ -439,15 +441,28 @@ test('public primary actions render genuine tinted optical depth and readable la
       const body=values.reduce((a,v)=>a+lum(v),0)/values.length;
       let rim=0;for(let y=0;y<6*dpr;y++){const row=[];for(let x=mid-5*dpr;x<=mid+5*dpr;x++)row.push(lum(pixel(x,y)));rim=Math.max(rim,row.reduce((a,v)=>a+v,0)/row.length);}
       const depth=(rim+.05)/(body+.05),minimum=Math.min(...values.map(v=>contrast(actual.color,v)));
+      // Retain the exact prior opaque material test on the unchanged optical
+      // source. The normal face is now intentionally alpha-composited; its
+      // real body/rim physics is verified separately over real backdrops.
+      let opaque;try{await el.evaluate(e=>{e.style.setProperty('--site-primary-face-opacity','1','important');e.style.setProperty('background','var(--button)','important');e.style.setProperty('background-clip','content-box','important');e.style.setProperty('backdrop-filter','none','important');e.style.setProperty('-webkit-backdrop-filter','none','important');e.style.setProperty('color','transparent','important')});opaque=await sharp(await el.screenshot({animations:'disabled'})).removeAlpha().raw().toBuffer({resolveWithObject:true})}finally{await el.evaluate((e,style)=>style===null?e.removeAttribute('style'):e.setAttribute('style',style),actual.old)}
+      const opPixel=(x,y)=>[...opaque.data.subarray((y*opaque.info.width+x)*opaque.info.channels,(y*opaque.info.width+x)*opaque.info.channels+3)];
+      const opBody=[];for(let y=cy-5*dpr;y<=cy+5*dpr;y++)for(let x=mid-5*dpr;x<=mid+5*dpr;x++)opBody.push(opPixel(x,y));
+      const opLum=opBody.reduce((a,v)=>a+lum(v),0)/opBody.length;let opRim=0;for(let y=0;y<6*dpr;y++){const row=[];for(let x=mid-5*dpr;x<=mid+5*dpr;x++)row.push(lum(opPixel(x,y)));opRim=Math.max(opRim,row.reduce((a,v)=>a+v,0)/row.length)}
+      const opaqueDepth=(opRim+.05)/(opLum+.05);expect(opaqueDepth,`unchanged opaque source ${theme} ${width} ${material}`).toBeGreaterThanOrEqual(theme==='dark'?1.25:1.8);
       const center=values.reduce((v,rgb)=>v.map((n,i)=>n+rgb[i]/values.length),[0,0,0]);
       if(theme==='dark'){
         const sat=(Math.max(...center)-Math.min(...center))/Math.max(...center);
-        if(material.includes('renfo')){expect(center[0],material+' richer gold').toBeGreaterThanOrEqual(137);expect(sat,material+' golden chroma').toBeGreaterThanOrEqual(.8);expect(center[0]).toBeGreaterThan(center[1]);expect(center[1]).toBeGreaterThan(center[2]);}
+        if(material.includes('renfo')){const opaqueCenter=opBody.reduce((n,rgb)=>n+rgb[0]/opBody.length,0);expect(opaqueCenter,material+' unchanged richer opaque gold').toBeGreaterThanOrEqual(137);expect(sat,material+' golden chroma').toBeGreaterThanOrEqual(.8);expect(center[0]).toBeGreaterThan(center[1]);expect(center[1]).toBeGreaterThan(center[2]);}
         else if(/brand|iwatch|homestead/.test(material))expect(sat,material+' clear blue/teal hue').toBeGreaterThanOrEqual(.72);
       }
       console.log('Primary optical paint',JSON.stringify({theme,width,dpr,material,selector,depth,minContrast:minimum}));
-      expect(depth,`${theme} ${width} dpr${dpr} ${material} actual visible rim`).toBeGreaterThanOrEqual(theme==='dark'?1.25:1.8);
+      expect(depth,`${theme} ${width} dpr${dpr} ${material} actual visible translucent rim`).toBeGreaterThan(1);
       expect(minimum,`${theme} ${width} dpr${dpr} ${material} label contrast`).toBeGreaterThanOrEqual(4.5);
+      if(width===1440&&dpr===1){
+       await el.hover();let hoverPaint;try{await el.evaluate(e=>e.style.setProperty('color','transparent','important'));hoverPaint=await sharp(await el.screenshot({animations:'disabled'})).removeAlpha().raw().toBuffer({resolveWithObject:true})}finally{await el.evaluate((e,style)=>style===null?e.removeAttribute('style'):e.setAttribute('style',style),actual.old)}
+       const ho=(x,y)=>[...hoverPaint.data.subarray((y*hoverPaint.info.width+x)*hoverPaint.info.channels,(y*hoverPaint.info.width+x)*hoverPaint.info.channels+3)];const hover=[];for(let y=cy-5;y<=cy+5;y++)for(let x=mid-5;x<=mid+5;x++)hover.push(ho(x,y));
+       expect(Math.min(...hover.map(v=>contrast(actual.color,v))),`actual ${theme} ${material} hovered label contrast`).toBeGreaterThanOrEqual(4.5);await p.mouse.move(0,0);
+      }
     }
     }finally{if(mobile)await mobile.close();}
   }
@@ -558,6 +573,55 @@ test('light neutral Appearance glass is visibly distinct at actual header paint'
    expect(ratio,route+' visible light neutral rim').toBeGreaterThanOrEqual(1.13);
    expect(body,route+' less washed-out optical body').toBeLessThan(.88);
    if(width===390)await page.screenshot({path:'.codex-previews/'+testInfo.project.name+'-light-refined-'+(route.split('/')[1]||'portfolio')+'-'+floating+'.png'});
+  }
+ }
+});
+
+
+test('public primary glass transmits real underlying color without losing white-label contrast',async({page},testInfo)=>{
+ test.setTimeout(180000);
+ const lum=rgb=>rgb.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);
+ const controls=[['/','#contact .button','brand'],['/','article.accent-renfo .button','gold'],['/','article.accent-iwatch .button','blue'],['/','article.accent-homestead .button','teal'],['/','article.accent-reeve .button','teal'],['/','article.accent-dishfork .button','warm'],['/renfo/','.nav-links > .pill','gold'],['/iwatch/','.nav-links > .pill','blue'],['/homestead/','.nav-links > .pill','teal']];
+ const paint=async(el)=>{
+   const original=await el.evaluate(e=>({fg:getComputedStyle(e).color,face:getComputedStyle(e,'::after').borderImageSource,opacity:Number(getComputedStyle(e,'::after').opacity),bg:getComputedStyle(e).backgroundColor,filter:getComputedStyle(e).backdropFilter||getComputedStyle(e).webkitBackdropFilter,shadow:getComputedStyle(e).boxShadow,style:e.getAttribute('style')}));
+   let data,info;try{await el.evaluate(e=>e.style.setProperty('color','transparent','important'));({data,info}=await sharp(await el.screenshot({animations:'disabled'})).removeAlpha().raw().toBuffer({resolveWithObject:true}));}finally{await el.evaluate((e,style)=>style===null?e.removeAttribute('style'):e.setAttribute('style',style),original.style)}
+   const pixel=(x,y)=>[...data.subarray((y*info.width+x)*info.channels,(y*info.width+x)*info.channels+3)];
+   const cx=Math.floor(info.width/2),cy=Math.floor(info.height/2),samples=[];for(let y=cy-5;y<=cy+5;y++)for(let x=cx-5;x<=cx+5;x++)samples.push(pixel(x,y));
+   const center=samples.reduce((a,rgb)=>a.map((n,i)=>n+rgb[i]/samples.length),[0,0,0]);
+   const rimRows=[];for(let y=0;y<6;y++){const row=[];for(let x=cx-5;x<=cx+5;x++)row.push(pixel(x,y));rimRows.push(row.reduce((a,rgb)=>a.map((n,i)=>n+rgb[i]/row.length),[0,0,0]))}
+   return {...original,center,rimRows,minContrast:Math.min(...samples.map(rgb=>1.05/(lum(rgb)+.05)))}
+ };
+ for(const theme of ['light','dark'])for(const width of [1440,390]){
+  await page.emulateMedia({colorScheme:theme,reducedMotion:'reduce'});await page.setViewportSize({width,height:900});
+  for(const [route,selector,accent] of controls){
+   await page.goto(route);await expect.poll(()=>page.locator('html').getAttribute('data-site-glass-ready')).toBe(theme);const el=page.locator(selector).first();await el.scrollIntoViewIfNeeded();await page.mouse.move(0,0);
+   const parent=await el.evaluate(e=>({style:e.parentElement.getAttribute('style')}));
+   const samples=[];
+   try{
+    for(const backdrop of ['#00c6ec','#ed297b','#ffffff','#000000']){
+     await el.evaluate((e,c)=>e.parentElement.style.setProperty('background',c,'important'),backdrop);await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+     const a=await paint(el);expect(a.fg).toBe('rgb(255, 255, 255)');expect(a.bg).toBe('rgba(0, 0, 0, 0.54)');expect(a.filter).toContain('blur');expect(a.opacity).toBeLessThan(1);expect(a.shadow).toBe('none');expect(a.face).toContain('primary-');expect(a.minContrast,theme+' '+route+' '+backdrop+' white label').toBeGreaterThanOrEqual(4.5);samples.push(a);
+     if(backdrop==='#ffffff'||backdrop==='#000000'){
+      let opaque,backing;
+      try{await el.evaluate(e=>e.style.setProperty('--site-primary-face-opacity','1','important'));opaque=await paint(el);await el.evaluate(e=>e.style.setProperty('--site-primary-face-opacity','0','important'));backing=await paint(el);}
+      finally{await el.evaluate(e=>e.style.removeProperty('--site-primary-face-opacity'))}
+      // Actual RGB alpha equation for body AND every genuine upper optical row.
+      const expected=(o,b)=>o.map((v,i)=>a.opacity*v+(1-a.opacity)*b[i]);
+      const error=(actual,pred)=>Math.max(...actual.map((v,i)=>Math.abs(v-pred[i])));
+      expect(error(a.center,expected(opaque.center,backing.center)),'actual body alpha composite').toBeLessThanOrEqual(4);
+      for(let i=0;i<a.rimRows.length;i++)expect(error(a.rimRows[i],expected(opaque.rimRows[i],backing.rimRows[i])),'actual optical rim alpha composite').toBeLessThanOrEqual(5);
+      if(backdrop==='#000000'){const source=Math.max(...opaque.rimRows.map(lum))-lum(opaque.center),composed=Math.max(...a.rimRows.map(lum))-lum(a.center);expect(source,'actual opaque source has genuine directional rim').toBeGreaterThan(.04);expect(composed,'translucent retains optical rim').toBeGreaterThan(0);}
+     }
+     if(backdrop==='#ffffff'&&width===1440){await el.hover();const hovered=await paint(el);expect(hovered.minContrast,'white label on brightest hovered surface').toBeGreaterThanOrEqual(4.5);await page.mouse.move(0,0)}
+    }
+    const delta=Math.max(...samples[0].center.map((v,i)=>Math.abs(v-samples[1].center[i]))),range=Math.max(...samples[2].center.map((v,i)=>Math.abs(v-samples[3].center[i])));
+    console.log('Public tinted transmission',JSON.stringify({theme,width,route,accent,faceOpacity:samples[0].opacity,delta,range,minContrast:Math.min(...samples.map(x=>x.minContrast)),white:samples[2].center,black:samples[3].center}));
+    expect(delta,'underlying cyan/magenta reaches actual central tinted surface').toBeGreaterThanOrEqual(20);
+    expect(range,'underlying black/white reaches actual central tinted surface').toBeGreaterThanOrEqual(20);
+    const base=samples[3].center;expect((Math.max(...base)-Math.min(...base))/Math.max(...base),'brand chroma remains through one translucent face').toBeGreaterThanOrEqual(.48);
+    if(theme==='dark'&&accent==='gold'){expect(base[0]).toBeGreaterThan(base[1]);expect(base[1]).toBeGreaterThan(base[2]);}
+    if(width===390&&route!=='/')await page.screenshot({path:'.codex-previews/'+testInfo.project.name+'-tinted-'+theme+'-'+route.split('/')[1]+'.png'});
+   }finally{await el.evaluate((e,s)=>s===null?e.parentElement.removeAttribute('style'):e.parentElement.setAttribute('style',s),parent.style)}
   }
  }
 });

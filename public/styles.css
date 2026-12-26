@@ -1063,7 +1063,16 @@ html:has(.app-site) { scroll-padding-top: 92px; }
 /* The public header can safely reveal the page underneath. Keep the genuine
    baked optics as one partially transparent face over native backdrop blur.
    Unsupported engines retain the full opaque optical plate and its contrast. */
+/* A primary material is one authentic optical face over a compositor-only
+   filtered backdrop. A translucent charcoal backing bounds bright imagery
+   consistently across compositors; the single authentic optical face still
+   transmits the underlying hue throughout the body. */
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+:root{--site-primary-face-opacity:.78;--site-primary-backdrop:blur(8px) saturate(125%)}
+:root:where(:not([data-site-glass-quiet])):is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) :where(.button,.nav-links > .pill){background:rgba(0,0,0,.54)!important;backdrop-filter:var(--site-primary-backdrop)!important;-webkit-backdrop-filter:var(--site-primary-backdrop)!important}
+:root:where(:not([data-site-glass-quiet])):is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) :where(.button,.nav-links > .pill)::after{opacity:var(--site-primary-face-opacity)}
+:root:where(:not([data-site-glass-quiet])):is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) :where(.button,.nav-links > .pill):hover{filter:none}
+:root:where(:not([data-site-glass-quiet])):is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) :where(.button,.nav-links > .pill):hover::after{opacity:calc(var(--site-primary-face-opacity) + .035)}
 :root[data-theme="light"]{--site-header-face-opacity:.64;--site-header-backdrop:blur(10px) saturate(125%)}
 :root[data-theme="dark"]{--site-header-face-opacity:.78;--site-header-backdrop:blur(10px) saturate(125%) brightness(.65)}
 :root:where(:not([data-site-glass-quiet])):is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .app-site .nav-floating .nav-inner{backdrop-filter:var(--site-header-backdrop)!important;-webkit-backdrop-filter:var(--site-header-backdrop)!important}
@@ -1072,7 +1081,7 @@ html:has(.app-site) { scroll-padding-top: 92px; }
 @media (prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active) {
 .app-site .nav-floating .nav-inner{background:var(--bg);border-color:var(--text-2);backdrop-filter:none;-webkit-backdrop-filter:none}
 :root:where(:not([data-site-glass-quiet])):is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) :where(.button,.professional-pill,.nav-links > .pill)::after,:root:where(:not([data-site-glass-quiet])):is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .app-site .nav-floating .nav-inner::before{content:none!important}
-:root:where(:not([data-site-glass-quiet])):is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) :where(.button,.nav-links > .pill){background:var(--button)!important;background-clip:border-box!important;border-color:var(--on-button)!important}
+:root:where(:not([data-site-glass-quiet])):is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) :where(.button,.nav-links > .pill){background:var(--button)!important;background-clip:border-box!important;border-color:var(--on-button)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 :root:where(:not([data-site-glass-quiet])):is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .professional-pill{background:var(--professional-surface)!important;background-clip:border-box!important;border-color:var(--professional-foreground)!important}
 :root:where(:not([data-site-glass-quiet])):is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .app-site .nav-floating .nav-inner{background:var(--bg)!important;border-color:var(--text-2)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 }
@@ -1091,5 +1100,5 @@ html:has(.app-site) { scroll-padding-top: 92px; }
    baked-face readiness is stale. Keep the media-query fallback above for
    no-script and normal preference changes. No extra layer is drawn. */
 :root[data-site-glass-quiet] .app-site .nav-floating .nav-inner{background:var(--bg)!important;border-color:var(--text-2)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
-:root[data-site-glass-quiet] :where(.button,.nav-links > .pill){background:var(--button)!important;background-clip:border-box!important;border-color:var(--on-button)!important}
+:root[data-site-glass-quiet] :where(.button,.nav-links > .pill){background:var(--button)!important;background-clip:border-box!important;border-color:var(--on-button)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 :root[data-site-glass-quiet] .professional-pill{background:var(--professional-surface)!important;background-clip:border-box!important;border-color:var(--professional-foreground)!important}

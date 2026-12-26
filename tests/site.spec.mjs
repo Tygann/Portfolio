@@ -201,3 +201,127 @@ for(const width of [390,1440]) for(const system of ['light','dark']) test(`owned
         await expect(page.locator('html')).toHaveAttribute('data-theme',system);
       }
 });
+
+test('baked glass surfaces preserve public actions, header geometry, and fallback', async ({ page }, testInfo) => {
+  test.setTimeout(120000);
+  const foreign = [];
+  page.on('request', r => { if (!r.url().startsWith('http://127.0.0.1:8766/')) foreign.push(r.url()); });
+  const ready = () => expect.poll(() => page.locator('html').evaluate(el => el.dataset.siteGlassReady === el.dataset.theme)).toBe(true);
+  const paint = (locator, pseudo) => locator.evaluate((el, p) => ({
+    bg: getComputedStyle(el).backgroundColor,
+    image: getComputedStyle(el,p).borderImageSource,
+    clip: getComputedStyle(el,p).clipPath,
+    backingClip: getComputedStyle(el).backgroundClip,
+    pointer: getComputedStyle(el,p).pointerEvents,
+    shadow: getComputedStyle(el).boxShadow,
+    filter: getComputedStyle(el).backdropFilter,
+    position: getComputedStyle(el).position,
+  }), pseudo);
+  for (const theme of ['light','dark']) {
+    await page.emulateMedia({ colorScheme: theme });
+    for (const route of ['/', '/renfo/', '/homestead/', '/iwatch/']) {
+      await page.goto(route);
+      await ready();
+      for (const width of [1440,390,320,844,...(route==='/renfo/'?[811,797,799]:[])]) {
+        await page.setViewportSize({ width, height: [844,811,797,799].includes(width)?390:900 });
+        const action=page.locator('.nav-links > .pill').first();
+        await page.evaluate(() => scrollTo(0,0));
+        await expect(page.locator('.nav')).not.toHaveClass(/nav-floating/);
+        const appearance=page.getByRole('button',{name:'Appearance',exact:true});
+        expect(await appearance.evaluate(e=>getComputedStyle(e,'::before').backgroundImage)).toContain(theme+'-circle.webp');
+        if(route==='/'&&width<=760){
+          const navigation=page.getByRole('button',{name:'Navigation',exact:true});
+          expect(await navigation.evaluate(e=>getComputedStyle(e,'::before').backgroundImage)).toContain(theme+'-circle.webp');
+        }
+        if (route !== '/') {
+          const left=await page.locator('.nav-name').evaluate(el => el.getBoundingClientRect().left);
+          await page.evaluate(() => scrollTo(0, 650));
+          await expect(page.locator('.nav')).toHaveClass(/nav-floating/);
+          const header=await paint(page.locator('.nav-inner'),'::before');
+          expect(header.bg).toBe('rgba(0, 0, 0, 0)');
+          expect(header.image).toContain(theme+'-header-'+route.split('/')[1]+'.webp');
+          expect(header.clip).toContain('round');
+          expect(header.pointer).toBe('none');
+          expect(header.shadow).toBe('none');
+          expect(header.filter).toBe('none');
+          // Landscape removes the previous transform containing block. The
+          // optical face must still be positioned against its own header.
+          expect(header.position).toBe('relative');
+          expect(await appearance.evaluate(e=>getComputedStyle(e,'::before').content)).toBe('none');
+          expect(await page.locator('.nav-name').evaluate(el => el.getBoundingClientRect().left)).toBeCloseTo(left,0);
+        }
+        for (const el of await page.locator('.button,.professional-pill,.nav-links > .pill').all()) {
+          if (!(await el.isVisible())) continue;
+          const p=await paint(el,'::after');
+          expect(p.bg).not.toBe('rgba(0, 0, 0, 0)');
+          expect(p.backingClip).toBe('content-box');
+          expect(p.image).toContain('/icons/glass/v1/'+theme+'-');
+          expect(p.pointer).toBe('none');
+          expect(p.shadow).toBe('none');
+          expect(await el.getAttribute('href')).toBeTruthy();
+        }
+        // Layout after rapid landscape/portrait transitions is asynchronous.
+        // Require the settled viewport's exact width, with diagnostics on failure.
+        await expect.poll(() => page.evaluate(() => ({
+          width: innerWidth, overflow: Math.max(0,document.documentElement.scrollWidth-innerWidth),
+          diagnostic:document.documentElement.scrollWidth>innerWidth?(() => {
+            const h=document.querySelector('.nav-inner'), p=getComputedStyle(h,'::before');
+            return {header:h.getBoundingClientRect().toJSON(),position:getComputedStyle(h).position,transform:getComputedStyle(h).transform,face:{width:p.width,left:p.left,right:p.right,content:p.content},bodyWidth:document.body.scrollWidth};
+          })():null
+        })).then(x=>{if(x.overflow)console.log('Optical layout overflow:',JSON.stringify({route,theme,width,...x}));return x.overflow}), {message:route+' '+theme+' '+width+'px must not overflow after resize'}).toBe(0);
+        expect(await page.locator('canvas').count()).toBe(0);
+        if(width===1440||width===390) {
+          await page.screenshot({path:'.codex-previews/'+testInfo.project.name+'-glass-'+theme+'-'+(route.split('/')[1]||'portfolio')+'-'+width+'.png'});
+          if(route==='/') {
+            await page.locator('.professional-links').scrollIntoViewIfNeeded();
+            await page.screenshot({path:'.codex-previews/'+testInfo.project.name+'-glass-'+theme+'-professional-'+width+'.png'});
+          }
+        }
+      }
+    }
+  }
+  expect(foreign).toEqual([]);
+  await page.route('**/icons/glass/v1/*.webp',route=>route.abort());
+  await page.goto('/renfo/');
+  await page.evaluate(() => scrollTo(0,650));
+  await expect(page.locator('.nav')).toHaveClass(/nav-floating/);
+  await expect(page.locator('html')).not.toHaveAttribute('data-site-glass-ready',/./);
+  const fallback=await paint(page.locator('.nav-inner'),'::before');
+  expect(fallback.bg).not.toBe('rgba(0, 0, 0, 0)');
+  expect(fallback.image).toBe('none');
+  await page.locator('.nav-links > .pill').focus();
+  await expect(page.locator('.nav-links > .pill')).toBeFocused();
+});
+
+test('floating optical header stays inside its host in short landscape at fractional DPR', async ({ browser }) => {
+  for (const [scale, formerWidth] of [[1,811],[1.25,797],[2,799]]) {
+    const context=await browser.newContext({viewport:{width:formerWidth,height:390},deviceScaleFactor:scale,colorScheme:'light'});
+    const page=await context.newPage();
+    try {
+      await page.goto('http://127.0.0.1:8766/renfo/');
+      await expect.poll(()=>page.locator('html').getAttribute('data-site-glass-ready')).toBe('light');
+      await page.evaluate(()=>scrollTo({top:650,behavior:'instant'}));
+      await expect(page.locator('.nav')).toHaveClass(/nav-floating/);
+      for(const width of [formerWidth,844]){
+        await page.setViewportSize({width,height:390});
+        await expect.poll(()=>page.locator('.nav-inner').evaluate(h=>{const t=getComputedStyle(h).transform;return t==='none'||new DOMMatrix(t).isIdentity})).toBe(true);
+        const face=await page.locator('.nav-inner').evaluate(h=>{
+          const r=h.getBoundingClientRect(),p=getComputedStyle(h,'::before'),host=getComputedStyle(h);
+          const px=v=>parseFloat(v);
+          const w=px(p.width)+(p.boxSizing==='border-box'?0:px(p.borderLeftWidth)+px(p.borderRightWidth));
+          const hi=px(p.height)+(p.boxSizing==='border-box'?0:px(p.borderTopWidth)+px(p.borderBottomWidth));
+          return {hostWidth:r.width,hostHeight:r.height,faceWidth:w,faceHeight:hi,position:host.position,transform:host.transform,transformIdentity:host.transform==='none'||new DOMMatrix(host.transform).isIdentity,left:p.left,right:p.right,top:p.top,bottom:p.bottom,raster:p.borderImageSource};
+        });
+        expect(face.position).toBe('relative');
+        expect(face.transformIdentity).toBe(true);
+        expect(face.left).toBe('-1px');expect(face.right).toBe('-1px');
+        expect(face.top).toBe('-1px');expect(face.bottom).toBe('-1px');
+        expect(face.raster).toContain('light-header-renfo.webp');
+        expect(Math.abs(face.faceWidth-face.hostWidth)).toBeLessThan(1);
+        expect(Math.abs(face.faceHeight-face.hostHeight)).toBeLessThan(1);
+        await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
+        expect(await page.evaluate(()=>document.body.scrollWidth-innerWidth)).toBe(0);
+      }
+    } finally {await context.close()}
+  }
+});

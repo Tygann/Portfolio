@@ -180,6 +180,186 @@
       "exactDecodedPixels": true
     },
     {
+      "shape": "primary-brand",
+      "theme": "dark",
+      "region": "primary-brand",
+      "sourceTexture": {
+        "theme": "dark",
+        "region": "primary-brand",
+        "colors": [
+          "#BCD6F2",
+          "#90B9E3",
+          "#ACC8EA"
+        ],
+        "opticalDark": false
+      },
+      "geometry": {
+        "width": 132,
+        "height": 44,
+        "radius": 22,
+        "padding": {
+          "top": 27,
+          "right": 27,
+          "bottom": 34,
+          "left": 27
+        }
+      },
+      "slice": [
+        32,
+        44
+      ],
+      "cssSlice": [
+        16,
+        22
+      ],
+      "sourcePngSha256": "d4e410a462432afd725c852ef6bd004d044f20b2438ad32dda2f8620db176369",
+      "output": {
+        "path": "baked/dark-primary-brand.webp",
+        "width": 264,
+        "height": 88,
+        "mime": "image/webp",
+        "sha256": "88d28a759d368acbeeaa74625c31f400210ddc3619f2cdfc6276280c6c5dcf3f",
+        "bytes": 4860,
+        "pixelSha256": "c3102127cfeb0bed23e27a4c88987698a65e7c4e87b41f4f04dddc4bf3f86dba"
+      },
+      "exactDecodedPixels": true
+    },
+    {
+      "shape": "primary-homestead",
+      "theme": "dark",
+      "region": "primary-homestead",
+      "sourceTexture": {
+        "theme": "dark",
+        "region": "primary-homestead",
+        "colors": [
+          "#B1E2F5",
+          "#7ABAD8",
+          "#9ED8F0"
+        ],
+        "opticalDark": false
+      },
+      "geometry": {
+        "width": 132,
+        "height": 44,
+        "radius": 22,
+        "padding": {
+          "top": 27,
+          "right": 27,
+          "bottom": 34,
+          "left": 27
+        }
+      },
+      "slice": [
+        32,
+        44
+      ],
+      "cssSlice": [
+        16,
+        22
+      ],
+      "sourcePngSha256": "5a41f149bb7f47652011979249915d942aa30dcf99ec153362cf2e5a8af52714",
+      "output": {
+        "path": "baked/dark-primary-homestead.webp",
+        "width": 264,
+        "height": 88,
+        "mime": "image/webp",
+        "sha256": "907d6c03345ff80727cd96d6980d6039429374d5d27b493cb74ad1363160b729",
+        "bytes": 5006,
+        "pixelSha256": "1d10bf67b047d272bff521c5731de44717b8657ac3e57f91bb54bf7130125889"
+      },
+      "exactDecodedPixels": true
+    },
+    {
+      "shape": "primary-iwatch",
+      "theme": "dark",
+      "region": "primary-iwatch",
+      "sourceTexture": {
+        "theme": "dark",
+        "region": "primary-iwatch",
+        "colors": [
+          "#74C1F8",
+          "#3898DF",
+          "#4DB2FF"
+        ],
+        "opticalDark": false
+      },
+      "geometry": {
+        "width": 132,
+        "height": 44,
+        "radius": 22,
+        "padding": {
+          "top": 27,
+          "right": 27,
+          "bottom": 34,
+          "left": 27
+        }
+      },
+      "slice": [
+        32,
+        44
+      ],
+      "cssSlice": [
+        16,
+        22
+      ],
+      "sourcePngSha256": "5338a8271e20a22acb9f769e537e0de9ec520059dded7a2558869b9ed9d1431c",
+      "output": {
+        "path": "baked/dark-primary-iwatch.webp",
+        "width": 264,
+        "height": 88,
+        "mime": "image/webp",
+        "sha256": "57429f5e5feabe140e35ef4c36381103a397cb64f7a0b063acf23c929253b3e7",
+        "bytes": 5154,
+        "pixelSha256": "5b3ddf58e6c47009e580cfa0187c1cef146b0c3a447b466d8d54e8e84a2227d0"
+      },
+      "exactDecodedPixels": true
+    },
+    {
+      "shape": "primary-renfo",
+      "theme": "dark",
+      "region": "primary-renfo",
+      "sourceTexture": {
+        "theme": "dark",
+        "region": "primary-renfo",
+        "colors": [
+          "#F0D27E",
+          "#D1AF47",
+          "#E6C35C"
+        ],
+        "opticalDark": false
+      },
+      "geometry": {
+        "width": 132,
+        "height": 44,
+        "radius": 22,
+        "padding": {
+          "top": 27,
+          "right": 27,
+          "bottom": 34,
+          "left": 27
+        }
+      },
+      "slice": [
+        32,
+        44
+      ],
+      "cssSlice": [
+        16,
+        22
+      ],
+      "sourcePngSha256": "d4bf92219dafd16ede2a6d124759f1aa4f2582f6fcf0aa2ba7e5f39d9b8934a1",
+      "output": {
+        "path": "baked/dark-primary-renfo.webp",
+        "width": 264,
+        "height": 88,
+        "mime": "image/webp",
+        "sha256": "9ce78d9d3b62a146eacf6ab3a3f560743272a8f51a4c81537f9fe9927104740f",
+        "bytes": 5592,
+        "pixelSha256": "172ba5184f128ab475d5a38bb7e89dc41b49cf342506b7aaec621cfc50dc3b8e"
+      },
+      "exactDecodedPixels": true
+    },
+    {
       "shape": "selector",
       "theme": "dark",
       "region": "card",
@@ -390,6 +570,186 @@
         "sha256": "3b19384cda417c2e7355c39af253bde362ea8369ff301e76e817ff3a335e9d75",
         "bytes": 4312,
         "pixelSha256": "62a0f50965b08b079644beabd034e72ba7a1296a5b91e76d38dcaf6a02e22296"
+      },
+      "exactDecodedPixels": true
+    },
+    {
+      "shape": "primary-brand",
+      "theme": "light",
+      "region": "primary-brand",
+      "sourceTexture": {
+        "theme": "light",
+        "region": "primary-brand",
+        "colors": [
+          "#427AAE",
+          "#203F6C",
+          "#345F91"
+        ],
+        "opticalDark": true
+      },
+      "geometry": {
+        "width": 132,
+        "height": 44,
+        "radius": 22,
+        "padding": {
+          "top": 27,
+          "right": 27,
+          "bottom": 34,
+          "left": 27
+        }
+      },
+      "slice": [
+        32,
+        44
+      ],
+      "cssSlice": [
+        16,
+        22
+      ],
+      "sourcePngSha256": "ba4830c90067aa7f2b55d9533db5d8659dca7ce250d92e32d6a92390d3418cf1",
+      "output": {
+        "path": "baked/light-primary-brand.webp",
+        "width": 264,
+        "height": 88,
+        "mime": "image/webp",
+        "sha256": "aa66dc602391aba13c557df94b4e47563bef2cda870fdeed83f5e4043e07a5dc",
+        "bytes": 5988,
+        "pixelSha256": "cdb8c2d28eb97af8f06ee8f15c454c4eec5d56de45116a194071ba1ff142cb7e"
+      },
+      "exactDecodedPixels": true
+    },
+    {
+      "shape": "primary-homestead",
+      "theme": "light",
+      "region": "primary-homestead",
+      "sourceTexture": {
+        "theme": "light",
+        "region": "primary-homestead",
+        "colors": [
+          "#226DCC",
+          "#134799",
+          "#1560C8"
+        ],
+        "opticalDark": true
+      },
+      "geometry": {
+        "width": 132,
+        "height": 44,
+        "radius": 22,
+        "padding": {
+          "top": 27,
+          "right": 27,
+          "bottom": 34,
+          "left": 27
+        }
+      },
+      "slice": [
+        32,
+        44
+      ],
+      "cssSlice": [
+        16,
+        22
+      ],
+      "sourcePngSha256": "33891a01fe090f0c32a56152000d59c272599313fa37b08a9d0a8df1b1665c05",
+      "output": {
+        "path": "baked/light-primary-homestead.webp",
+        "width": 264,
+        "height": 88,
+        "mime": "image/webp",
+        "sha256": "675ad00737678fd1e8b2e03e63395be8a785c7bf262b2158d783d45047e71788",
+        "bytes": 5668,
+        "pixelSha256": "c043cc56c5c0979b6bcc8ad04336b2d047da7067fdcf100735d6a1571ea7f23e"
+      },
+      "exactDecodedPixels": true
+    },
+    {
+      "shape": "primary-iwatch",
+      "theme": "light",
+      "region": "primary-iwatch",
+      "sourceTexture": {
+        "theme": "light",
+        "region": "primary-iwatch",
+        "colors": [
+          "#237ED7",
+          "#0755A4",
+          "#0A74DC"
+        ],
+        "opticalDark": true
+      },
+      "geometry": {
+        "width": 132,
+        "height": 44,
+        "radius": 22,
+        "padding": {
+          "top": 27,
+          "right": 27,
+          "bottom": 34,
+          "left": 27
+        }
+      },
+      "slice": [
+        32,
+        44
+      ],
+      "cssSlice": [
+        16,
+        22
+      ],
+      "sourcePngSha256": "e402f6abd31cac7ecd1ee3a8f77865697e5820f5d0ce27ae6b15e0dbdefcca83",
+      "output": {
+        "path": "baked/light-primary-iwatch.webp",
+        "width": 264,
+        "height": 88,
+        "mime": "image/webp",
+        "sha256": "3f8f0ffc439b5ce6955a7a77d48baf4b6722c27a1bc747c0d3f65328a47331d6",
+        "bytes": 5860,
+        "pixelSha256": "f734c6c477dc4e4f5cee782323e7f0b18502866caf39cf67e86db213667c7a12"
+      },
+      "exactDecodedPixels": true
+    },
+    {
+      "shape": "primary-renfo",
+      "theme": "light",
+      "region": "primary-renfo",
+      "sourceTexture": {
+        "theme": "light",
+        "region": "primary-renfo",
+        "colors": [
+          "#A3454F",
+          "#63232E",
+          "#8C2F39"
+        ],
+        "opticalDark": true
+      },
+      "geometry": {
+        "width": 132,
+        "height": 44,
+        "radius": 22,
+        "padding": {
+          "top": 27,
+          "right": 27,
+          "bottom": 34,
+          "left": 27
+        }
+      },
+      "slice": [
+        32,
+        44
+      ],
+      "cssSlice": [
+        16,
+        22
+      ],
+      "sourcePngSha256": "78d72ce19e551250531bb2f96fb53aa000f26af4d02fba9700fbb6baa7f174da",
+      "output": {
+        "path": "baked/light-primary-renfo.webp",
+        "width": 264,
+        "height": 88,
+        "mime": "image/webp",
+        "sha256": "1e80373906d910b8d12c5a66a314514521021fa694de371bf0f89af468502ff8",
+        "bytes": 5872,
+        "pixelSha256": "a51f2a7b1e4bb8af4336d06776d78315b45607737f212591ad5d30b928a9d1e5"
       },
       "exactDecodedPixels": true
     },

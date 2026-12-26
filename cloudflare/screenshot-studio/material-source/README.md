@@ -3,8 +3,8 @@
 Studio uses **static real shader-rendered pixels**, not dynamic refraction of
 screenshots. The exact selected MIT Liquid Glass UI renderer is pinned by
 `material-contract.mjs` and `manifest.json`; preserve its original license and
-frosted material notices. The five shapes per theme are rendered at DPR 2, with
-the same neutral-source-only contract and native host padding shared with
+frosted material notices. The five neutral shapes and four semantic accent pills per theme are rendered at DPR 2, with
+the same synthetic-source-only contract and native host padding shared with
 Renfo. No real app pixels, user profile content or screenshots are available
 to the isolated generator. No runtime React, WebGL, canvas or DOM sampling.
 
@@ -22,6 +22,8 @@ development dependencies, Node 24+, and a local Playwright Chromium:
 ```sh
 node cloudflare/screenshot-studio/material-source/generate.mjs
 ```
+
+Use `--accent-only` to regenerate only the eight accent assets, preserving the original neutral bytes. Accent palettes retain existing semantic colors and use the opposite optical tone to ensure readable foregrounds.
 
 This writes new candidate files into a temporary directory, not into the
 Worker. It uses SwiftShader, verifies exact upstream source hashes and lossless

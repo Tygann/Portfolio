@@ -1,13 +1,13 @@
 import {getGlassEngine, DESIGN_HEIGHT} from './engine.mjs';
 import {faceOf,FROSTED} from './face.mjs';
-import {neutralPalettes,padding} from './material-contract.mjs';
+import {sourceColors,opticalDark,padding} from './material-contract.mjs';
 const stats=window.glassMetrics={engine:'Liquid Glass UI / exact upstream 38ed8b9b2792e',start:performance.now(),rendered:0,cacheHits:0,failed:0,paintCalls:0,active:0,maxActive:0,firstFrameMs:null};
 const cache=new Map(), limit=24;
 const quiet=()=>['(prefers-reduced-motion: reduce)','(prefers-reduced-transparency: reduce)','(forced-colors: active)','(prefers-contrast: more)'].some(q=>matchMedia(q).matches);
 const theme=()=>document.documentElement.dataset.theme==='dark'?'dark':'light';
 function makeBackdrop(w,h,pad,dark,region){
   // Pure local geometry, no images, text, videos, DOM traversal or arbitrary URLs.
-  const colors=neutralPalettes[dark?'dark':'light'][region];
+  const colors=sourceColors(dark?'dark':'light',region);
   return function paint(ctx){
     stats.paintCalls++;
     const g=ctx.createLinearGradient(0,0,w+padding.left+padding.right,h+padding.top+padding.bottom);
@@ -22,7 +22,7 @@ export async function render(w,h,radius,scheme,region,variant='frosted'){
   if(quiet()||!w||!h||w>420||h>360){resolve(null);return}
   let engine;try{engine=getGlassEngine()}catch{stats.failed++;resolve(null);return}
   if(!engine){stats.failed++;resolve(null);return}
-  const dark=scheme==='dark',pad=27,face=faceOf(variant,w,h,dark,false,.5),surface=dark?[.11,.12,.13]:[.96,.96,.95],color=dark?[0,0,0]:[1,1,1];
+  const dark=scheme==='dark',tone=opticalDark(scheme,region),pad=27,face=faceOf(variant,w,h,tone,false,.5),surface=tone?[.11,.12,.13]:[.96,.96,.95],color=tone?[0,0,0]:[1,1,1];
   const sandbox=document.createElement('div');sandbox.className='glass-render-sandbox';sandbox.setAttribute('aria-hidden','true');
   const canvas=document.createElement('canvas');sandbox.append(canvas);document.body.append(sandbox);const ctx=canvas.getContext('2d');
   if(!ctx){sandbox.remove();resolve(null);return}

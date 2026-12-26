@@ -177,7 +177,8 @@ test('authenticated build labels reflect the executing Worker version, not lates
 
 test('baked neutral glass material is exact, fixed, authenticated and no-store',async()=>{
  const f=await setup(), manifest=JSON.parse(readFileSync(new URL('./material-source/manifest.json',import.meta.url),'utf8'));
- assert.equal(manifest.schemaVersion,1);assert.equal(manifest.entries.length,10);
+ assert.equal(manifest.schemaVersion,1);assert.equal(manifest.entries.length,18);
+ assert.equal(manifest.entries.filter(e=>e.region.startsWith("primary-")).length,8);
  const digest=b=>createHash('sha256').update(b).digest('hex');
  assert.equal(digest(readFileSync(new URL('./material-source/engine.ts',import.meta.url))),manifest.upstream.engineSha256);
  assert.equal(digest(readFileSync(new URL('./material-source/glass-surface.tsx',import.meta.url))),manifest.upstream.faceSourceSha256);

@@ -11,41 +11,40 @@ export const neutralPalettes={
  dark:{field:['#30353c','#191a1c','#2b2e32'],card:['#33363a','#1b1d20','#303235']},
  light:{field:['#e9eff7','#f8f7f4','#e3e3df'],card:['#ffffff','#e8e9eb','#f8f7f4']}
 };
-// Synthetic brand plates, using the original semantic accent families. The
-// reverse optical tone keeps white labels on deep daytime colors and dark
-// labels on pale nighttime colors, without modifying the upstream shader.
-export const accentPalettes={
+// Preserve semantic accent families, but tint the actual optical face over
+// the same neutral synthetic source field as Studio. Using the current theme
+// tone prevents the pale nighttime source plate from clipping its glass rim.
+export const primaryTint={
  light:{
-  'primary-brand':['#427AAE','#203F6C','#345F91'],
-  'primary-iwatch':['#237ED7','#0755A4','#0A74DC'],
-  'primary-homestead':['#226DCC','#134799','#1560C8'],
-  'primary-renfo':['#A3454F','#63232E','#8C2F39'],
-  'primary-reeve':['#168D95','#07575E','#077D8A'],
-  'primary-dishfork':['#B65D44','#82341F','#B6492E'],
-  'primary-app-renfo':['#B84148','#781922','#AD2027'],
-  'primary-app-homestead':['#4983D1','#214F90','#2E6BC2'],
-  'primary-app-iwatch':['#4480D5','#164B9B','#2467CE'],
+  'primary-brand':'#24446F','primary-iwatch':'#074C91','primary-homestead':'#104B9E','primary-renfo':'#74242E',
+  'primary-reeve':'#06545D','primary-dishfork':'#7B3420',
+  'primary-app-renfo':'#8A1825','primary-app-homestead':'#214F90','primary-app-iwatch':'#174A9E'
+ },
+ dark:{
+  'primary-brand':'#94C4FF','primary-iwatch':'#4DB2FF','primary-homestead':'#9ED8F0','primary-renfo':'#E6C35C',
+  'primary-reeve':'#2FE0E6','primary-dishfork':'#F29878',
+  'primary-app-renfo':'#F5D477','primary-app-homestead':'#9EDFEF','primary-app-iwatch':'#9CCBFF'
+ }
+};
+export const headerPalettes={
+ light:{
   'header-renfo':['#FFFDF8','#EEE6DA','#FCF8F0'],
   'header-homestead':['#F9FCFF','#E1EAF7','#F5F8FC'],
   'header-iwatch':['#FBFDFF','#E1E9F7','#F7F9FD']
  },
  dark:{
-  'primary-brand':['#BCD6F2','#90B9E3','#ACC8EA'],
-  'primary-iwatch':['#74C1F8','#3898DF','#4DB2FF'],
-  'primary-homestead':['#B1E2F5','#7ABAD8','#9ED8F0'],
-  'primary-renfo':['#F0D27E','#D1AF47','#E6C35C'],
-  'primary-reeve':['#6AE7EA','#23BAC0','#2FE0E6'],
-  'primary-dishfork':['#F09B79','#C45D40','#DE7A57'],
-  'primary-app-renfo':['#F8DB8E','#D8B653','#F5D477'],
-  'primary-app-homestead':['#B1E7F5','#7DC7DA','#9EDFEF'],
-  'primary-app-iwatch':['#B3D8FF','#87B9F0','#9CCBFF'],
   'header-renfo':['#38191C','#210E10','#301719'],
   'header-homestead':['#243850','#102036','#1D2D44'],
   'header-iwatch':['#273A56','#101E32','#20314B']
  }
 };
-export const sourceColors=(theme,region)=>neutralPalettes[theme][region]||accentPalettes[theme][region];
-export const opticalDark=(theme,region)=>region.startsWith('primary-')?theme==='light':theme==='dark';
+export const sourceColors=(theme,region)=>neutralPalettes[theme][region]||headerPalettes[theme][region]||(Object.hasOwn(primaryTint[theme],region)?neutralPalettes[theme].field:undefined);
+export const primaryTintFor=(theme,region)=>({color:primaryTint[theme][region].slice(1).match(/../g).map(v=>parseInt(v,16)/255),alpha:theme==='dark'?.88:.94});
+// Public CSS nine-slices can downsample a half-pixel specular rim at DPR1.
+// Preserve actual shader sheen across the first 6px of the dark optical face,
+// not a second CSS border or shadow. Label-safe center values are unchanged.
+export const publicDarkPrimarySheen=.36;
+export const opticalDark=(theme,region)=>theme==='dark';
 export const studioShapes=[
  {shape:'circle',width:44,height:44,radius:22,region:'field',slice:null,cssSlice:null},
  {shape:'professional',width:128,height:44,radius:22,region:'card',slice:[32,44],cssSlice:[16,22]},

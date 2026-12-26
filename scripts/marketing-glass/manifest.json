@@ -187,11 +187,20 @@
         "theme": "dark",
         "region": "primary-app-homestead",
         "colors": [
-          "#B1E7F5",
-          "#7DC7DA",
-          "#9EDFEF"
+          "#30353c",
+          "#191a1c",
+          "#2b2e32"
         ],
-        "opticalDark": false
+        "opticalDark": true,
+        "tint": {
+          "color": [
+            0.6196078431372549,
+            0.8745098039215686,
+            0.9372549019607843
+          ],
+          "alpha": 0.88
+        },
+        "sheen": 0.36
       },
       "geometry": {
         "width": 132,
@@ -212,15 +221,15 @@
         16,
         22
       ],
-      "sourcePngSha256": "4e29cea6d5c8c0c5466888b882bd7eb31073c6745e01864b2c2ebba8aa5d824f",
+      "sourcePngSha256": "7a85528ee5d6a3df4ecc4f808eda5c2fcbf5ee8899a998d22efc60c2139be596",
       "output": {
         "path": "baked/dark-primary-app-homestead.webp",
         "width": 264,
         "height": 88,
         "mime": "image/webp",
-        "sha256": "1819dd4a5d10dfa085736c9807ac1a9293affb01fe0ad12cdbc8d70e520f6c9f",
-        "bytes": 5008,
-        "pixelSha256": "bf401e53a24fd2737950f2306864f22f2cf37386c914562ae68d262b22b4c36f"
+        "sha256": "838f0b37ac3c03903ceced560f6c66c1d7f6db7177873d8a0c997023d40e4efc",
+        "bytes": 5104,
+        "pixelSha256": "08bf0e3177570885e279c3a3af1d98dd7fac6b27600a57aa8636a2df5f6e2fe0"
       },
       "exactDecodedPixels": true
     },
@@ -232,11 +241,20 @@
         "theme": "dark",
         "region": "primary-app-iwatch",
         "colors": [
-          "#B3D8FF",
-          "#87B9F0",
-          "#9CCBFF"
+          "#30353c",
+          "#191a1c",
+          "#2b2e32"
         ],
-        "opticalDark": false
+        "opticalDark": true,
+        "tint": {
+          "color": [
+            0.611764705882353,
+            0.796078431372549,
+            1
+          ],
+          "alpha": 0.88
+        },
+        "sheen": 0.36
       },
       "geometry": {
         "width": 132,
@@ -257,15 +275,15 @@
         16,
         22
       ],
-      "sourcePngSha256": "385a612bfbbe36a9d7a56a832707542e023bb3670d0665d9aaef14d362144d63",
+      "sourcePngSha256": "46f6033960440f0e7cd81a56b6394ad8d9bd4eb88308a55f5fd0218f67a2c501",
       "output": {
         "path": "baked/dark-primary-app-iwatch.webp",
         "width": 264,
         "height": 88,
         "mime": "image/webp",
-        "sha256": "20077271c74ea2626fcbb15ac7b697c458730e9a40f51a1544172339a93dcfb4",
-        "bytes": 4832,
-        "pixelSha256": "6674cde5d6772a591da6a63522aad5a7514c3331b32a7394544b906d5b5d782e"
+        "sha256": "3c2d97ee08d54f65cc44d0a223515b44684adfe175cbaa3d9b5e06ab2dc23961",
+        "bytes": 5200,
+        "pixelSha256": "7c5c26da6fceb7d20623fca154d70a6b24c46d0c62f971f765270b6483f4eded"
       },
       "exactDecodedPixels": true
     },
@@ -277,11 +295,20 @@
         "theme": "dark",
         "region": "primary-app-renfo",
         "colors": [
-          "#F8DB8E",
-          "#D8B653",
-          "#F5D477"
+          "#30353c",
+          "#191a1c",
+          "#2b2e32"
         ],
-        "opticalDark": false
+        "opticalDark": true,
+        "tint": {
+          "color": [
+            0.9607843137254902,
+            0.8313725490196079,
+            0.4666666666666667
+          ],
+          "alpha": 0.88
+        },
+        "sheen": 0.36
       },
       "geometry": {
         "width": 132,
@@ -302,15 +329,15 @@
         16,
         22
       ],
-      "sourcePngSha256": "533876bd5a02c4b85a1e7f126a8fab87477bb735b4ee3917bd0d9369dbf84788",
+      "sourcePngSha256": "0fd1976c878187491436dfa5f59bd9505b591941f0e51c95c315b65776559a48",
       "output": {
         "path": "baked/dark-primary-app-renfo.webp",
         "width": 264,
         "height": 88,
         "mime": "image/webp",
-        "sha256": "75e7620d2687a9db08080d3aec549a28b3d873ca41301eced70975ca296fe6b4",
-        "bytes": 5600,
-        "pixelSha256": "acde47376071a24d133bd54b38ccb14313c4c44107e8fcb9a3604b183de86755"
+        "sha256": "1c48cfe8caa5085d2c14d66bbf57b31b5f803be6722eaaeaf45bc81b2ace2213",
+        "bytes": 5120,
+        "pixelSha256": "ff51221656ef25c3cdec6a043e169b1cc018701fb35e21668946a4d6c405e094"
       },
       "exactDecodedPixels": true
     },
@@ -322,11 +349,20 @@
         "theme": "dark",
         "region": "primary-brand",
         "colors": [
-          "#BCD6F2",
-          "#90B9E3",
-          "#ACC8EA"
+          "#30353c",
+          "#191a1c",
+          "#2b2e32"
         ],
-        "opticalDark": false
+        "opticalDark": true,
+        "tint": {
+          "color": [
+            0.5803921568627451,
+            0.7686274509803922,
+            1
+          ],
+          "alpha": 0.88
+        },
+        "sheen": 0.36
       },
       "geometry": {
         "width": 132,
@@ -347,15 +383,15 @@
         16,
         22
       ],
-      "sourcePngSha256": "d4e410a462432afd725c852ef6bd004d044f20b2438ad32dda2f8620db176369",
+      "sourcePngSha256": "32e11ce8fad6396356d794c775a9fcdcfb7f96281258a51d09b43f875fe238a7",
       "output": {
         "path": "baked/dark-primary-brand.webp",
         "width": 264,
         "height": 88,
         "mime": "image/webp",
-        "sha256": "88d28a759d368acbeeaa74625c31f400210ddc3619f2cdfc6276280c6c5dcf3f",
-        "bytes": 4860,
-        "pixelSha256": "c3102127cfeb0bed23e27a4c88987698a65e7c4e87b41f4f04dddc4bf3f86dba"
+        "sha256": "50897d75f399dd129ff764789cdf30781118c835d1e6b8b6b3b43997a9081a1b",
+        "bytes": 5216,
+        "pixelSha256": "281963951229c9441bf787d62350d4f707cdbd4fc86fb72ef906e8dd1aca169e"
       },
       "exactDecodedPixels": true
     },
@@ -367,11 +403,20 @@
         "theme": "dark",
         "region": "primary-dishfork",
         "colors": [
-          "#F09B79",
-          "#C45D40",
-          "#DE7A57"
+          "#30353c",
+          "#191a1c",
+          "#2b2e32"
         ],
-        "opticalDark": false
+        "opticalDark": true,
+        "tint": {
+          "color": [
+            0.9490196078431372,
+            0.596078431372549,
+            0.47058823529411764
+          ],
+          "alpha": 0.88
+        },
+        "sheen": 0.36
       },
       "geometry": {
         "width": 132,
@@ -392,15 +437,15 @@
         16,
         22
       ],
-      "sourcePngSha256": "d70c4b9688e4ac09ab63dfff09986e853fe9bd2e25ec7ee8bf4137387268d459",
+      "sourcePngSha256": "f086d497d027bcc47b8eb814b34f944833262892b1e2a97287abc7bef5f3ecba",
       "output": {
         "path": "baked/dark-primary-dishfork.webp",
         "width": 264,
         "height": 88,
         "mime": "image/webp",
-        "sha256": "70dbe2993b87b8ab93ffb43c11d10bbf5d58d7334483bbc5e8b949abf643f5d1",
-        "bytes": 5226,
-        "pixelSha256": "613184405867811f406d697bdfddbf7a9991f80a27960e15f49d65fcade6ddb8"
+        "sha256": "d5bc43e73a4b4b2cc7482bbf1b8968729d0a34befa72e65791e8f5b33a0e2e03",
+        "bytes": 5264,
+        "pixelSha256": "137b09fede175cc9c83eee6836e993a7bf205174fd3d77f2de6717ca78a0d0f2"
       },
       "exactDecodedPixels": true
     },
@@ -412,11 +457,20 @@
         "theme": "dark",
         "region": "primary-homestead",
         "colors": [
-          "#B1E2F5",
-          "#7ABAD8",
-          "#9ED8F0"
+          "#30353c",
+          "#191a1c",
+          "#2b2e32"
         ],
-        "opticalDark": false
+        "opticalDark": true,
+        "tint": {
+          "color": [
+            0.6196078431372549,
+            0.8470588235294118,
+            0.9411764705882353
+          ],
+          "alpha": 0.88
+        },
+        "sheen": 0.36
       },
       "geometry": {
         "width": 132,
@@ -437,15 +491,15 @@
         16,
         22
       ],
-      "sourcePngSha256": "5a41f149bb7f47652011979249915d942aa30dcf99ec153362cf2e5a8af52714",
+      "sourcePngSha256": "882a7a282b1d2037f302ae2d19e1e40d7fe1e958e0354d056041c244b0a5bffe",
       "output": {
         "path": "baked/dark-primary-homestead.webp",
         "width": 264,
         "height": 88,
         "mime": "image/webp",
-        "sha256": "907d6c03345ff80727cd96d6980d6039429374d5d27b493cb74ad1363160b729",
-        "bytes": 5006,
-        "pixelSha256": "1d10bf67b047d272bff521c5731de44717b8657ac3e57f91bb54bf7130125889"
+        "sha256": "05500f8cd0882e0a8d0baf39d654e83759aa0cfeabd36eb5318f6fa4da218847",
+        "bytes": 5082,
+        "pixelSha256": "a2bbab43033c308b4a92971bf17969f30f05ce653346f183e4255477bdad43ec"
       },
       "exactDecodedPixels": true
     },
@@ -457,11 +511,20 @@
         "theme": "dark",
         "region": "primary-iwatch",
         "colors": [
-          "#74C1F8",
-          "#3898DF",
-          "#4DB2FF"
+          "#30353c",
+          "#191a1c",
+          "#2b2e32"
         ],
-        "opticalDark": false
+        "opticalDark": true,
+        "tint": {
+          "color": [
+            0.30196078431372547,
+            0.6980392156862745,
+            1
+          ],
+          "alpha": 0.88
+        },
+        "sheen": 0.36
       },
       "geometry": {
         "width": 132,
@@ -482,15 +545,15 @@
         16,
         22
       ],
-      "sourcePngSha256": "5338a8271e20a22acb9f769e537e0de9ec520059dded7a2558869b9ed9d1431c",
+      "sourcePngSha256": "9e9e3183576b175b2118d5b9fc69be1490d5ab4755e6bceca260e0d5557378e9",
       "output": {
         "path": "baked/dark-primary-iwatch.webp",
         "width": 264,
         "height": 88,
         "mime": "image/webp",
-        "sha256": "57429f5e5feabe140e35ef4c36381103a397cb64f7a0b063acf23c929253b3e7",
-        "bytes": 5154,
-        "pixelSha256": "5b3ddf58e6c47009e580cfa0187c1cef146b0c3a447b466d8d54e8e84a2227d0"
+        "sha256": "2d7cd980d62f573f4896afb7ea76ab71ce70a2b484a12341efc6bdf6b78100b1",
+        "bytes": 5182,
+        "pixelSha256": "01a603ed58bab2e73f489c6c76aed37bfb8d45f2dfa9d3ab8107ed7805050c8c"
       },
       "exactDecodedPixels": true
     },
@@ -502,11 +565,20 @@
         "theme": "dark",
         "region": "primary-reeve",
         "colors": [
-          "#6AE7EA",
-          "#23BAC0",
-          "#2FE0E6"
+          "#30353c",
+          "#191a1c",
+          "#2b2e32"
         ],
-        "opticalDark": false
+        "opticalDark": true,
+        "tint": {
+          "color": [
+            0.1843137254901961,
+            0.8784313725490196,
+            0.9019607843137255
+          ],
+          "alpha": 0.88
+        },
+        "sheen": 0.36
       },
       "geometry": {
         "width": 132,
@@ -527,15 +599,15 @@
         16,
         22
       ],
-      "sourcePngSha256": "6f36de0c6ed35e57473fe7b8d1fbf6db1348cfe1e78db0abc27b4f838bd8c42d",
+      "sourcePngSha256": "2f3ba83196ceab116bbaed6e63263b9ba5579d401e08f619c4e3f2b1a70d2dc3",
       "output": {
         "path": "baked/dark-primary-reeve.webp",
         "width": 264,
         "height": 88,
         "mime": "image/webp",
-        "sha256": "c0629e69d4a5b2b601cc8bfd494acb033cc4b7dde9fb4821d497ef340fe69634",
-        "bytes": 6006,
-        "pixelSha256": "8f31768d2d24119ba016fc7af8230a9bd926444951f3a08fc73430debb2449b9"
+        "sha256": "ca6e870b9949f6e85fbcf30d888a658b7cd5bd38f0d0e2bc1f3817565efd730f",
+        "bytes": 5194,
+        "pixelSha256": "66baf44aac54bdccb314268d63e95d619026b4ef4df60267d5c20da41463913b"
       },
       "exactDecodedPixels": true
     },
@@ -547,11 +619,20 @@
         "theme": "dark",
         "region": "primary-renfo",
         "colors": [
-          "#F0D27E",
-          "#D1AF47",
-          "#E6C35C"
+          "#30353c",
+          "#191a1c",
+          "#2b2e32"
         ],
-        "opticalDark": false
+        "opticalDark": true,
+        "tint": {
+          "color": [
+            0.9019607843137255,
+            0.7647058823529411,
+            0.3607843137254902
+          ],
+          "alpha": 0.88
+        },
+        "sheen": 0.36
       },
       "geometry": {
         "width": 132,
@@ -572,15 +653,15 @@
         16,
         22
       ],
-      "sourcePngSha256": "d4bf92219dafd16ede2a6d124759f1aa4f2582f6fcf0aa2ba7e5f39d9b8934a1",
+      "sourcePngSha256": "334650c6131d89ce6524ec8215aee85e5d3db59a02daa64bb75ad38bf25c00bc",
       "output": {
         "path": "baked/dark-primary-renfo.webp",
         "width": 264,
         "height": 88,
         "mime": "image/webp",
-        "sha256": "9ce78d9d3b62a146eacf6ab3a3f560743272a8f51a4c81537f9fe9927104740f",
-        "bytes": 5592,
-        "pixelSha256": "172ba5184f128ab475d5a38bb7e89dc41b49cf342506b7aaec621cfc50dc3b8e"
+        "sha256": "1d1a8d9feb7eae9853f8afc2254a6ce73419b96009740c7bbe406211dea2a63b",
+        "bytes": 5052,
+        "pixelSha256": "c984b581af719c40e6bdcb54330980d70ea6bbbc32bc9adfb5633d9ef78819b0"
       },
       "exactDecodedPixels": true
     },
@@ -806,11 +887,19 @@
         "theme": "light",
         "region": "primary-app-homestead",
         "colors": [
-          "#4983D1",
-          "#214F90",
-          "#2E6BC2"
+          "#e9eff7",
+          "#f8f7f4",
+          "#e3e3df"
         ],
-        "opticalDark": true
+        "opticalDark": false,
+        "tint": {
+          "color": [
+            0.12941176470588237,
+            0.30980392156862746,
+            0.5647058823529412
+          ],
+          "alpha": 0.94
+        }
       },
       "geometry": {
         "width": 132,
@@ -831,15 +920,15 @@
         16,
         22
       ],
-      "sourcePngSha256": "3daa808f0421661d5e8ab69727973fe0a0bc969e1b90f63fe8ada75e2f3e0ece",
+      "sourcePngSha256": "d10cd036c36248f52ebcfb5d44d09238c9eeeaca5ef67675c72b60410dea147a",
       "output": {
         "path": "baked/light-primary-app-homestead.webp",
         "width": 264,
         "height": 88,
         "mime": "image/webp",
-        "sha256": "f96cc0611a012989db6fa37c57bf81e9742b6152985a4f6b03663659b3919d64",
-        "bytes": 5896,
-        "pixelSha256": "01aa94db630b5630e03c0a692bc236f9e65be548fe3104b5f18f58dfe459939e"
+        "sha256": "e841053c7f1e512db9faf9447c99ff9b42f5e32d51813cc3dc1d72aae891072a",
+        "bytes": 3894,
+        "pixelSha256": "42475bf39211082c25f975bab226d600b7c671085cb79e548361e90ffda70bf5"
       },
       "exactDecodedPixels": true
     },
@@ -851,11 +940,19 @@
         "theme": "light",
         "region": "primary-app-iwatch",
         "colors": [
-          "#4480D5",
-          "#164B9B",
-          "#2467CE"
+          "#e9eff7",
+          "#f8f7f4",
+          "#e3e3df"
         ],
-        "opticalDark": true
+        "opticalDark": false,
+        "tint": {
+          "color": [
+            0.09019607843137255,
+            0.2901960784313726,
+            0.6196078431372549
+          ],
+          "alpha": 0.94
+        }
       },
       "geometry": {
         "width": 132,
@@ -876,15 +973,15 @@
         16,
         22
       ],
-      "sourcePngSha256": "36bf4eaf74e2060bf84b986b71433c14d1d788e1419564087fe50414f4876e14",
+      "sourcePngSha256": "7357b73649b4ced0ac32ffed08be3782dc4c3901854ef25732b50145756541f1",
       "output": {
         "path": "baked/light-primary-app-iwatch.webp",
         "width": 264,
         "height": 88,
         "mime": "image/webp",
-        "sha256": "2646765432976be419fefc46043ca41a378a97fdbd55482ab43b33f56b8b426c",
-        "bytes": 6126,
-        "pixelSha256": "60c52241a44049a08070c803598d54bf7ec77ee0a1559d051eb6bdcc3e9a5cc8"
+        "sha256": "32ad7ab5e5ac561c36299d4ac185e72bda7bbaaf967c4e39732e699ff4ef346e",
+        "bytes": 3844,
+        "pixelSha256": "fe89f00c98910019b717290c4398e4df56f420041cda2d693bae2f457dd4a1f9"
       },
       "exactDecodedPixels": true
     },
@@ -896,11 +993,19 @@
         "theme": "light",
         "region": "primary-app-renfo",
         "colors": [
-          "#B84148",
-          "#781922",
-          "#AD2027"
+          "#e9eff7",
+          "#f8f7f4",
+          "#e3e3df"
         ],
-        "opticalDark": true
+        "opticalDark": false,
+        "tint": {
+          "color": [
+            0.5411764705882353,
+            0.09411764705882353,
+            0.1450980392156863
+          ],
+          "alpha": 0.94
+        }
       },
       "geometry": {
         "width": 132,
@@ -921,15 +1026,15 @@
         16,
         22
       ],
-      "sourcePngSha256": "e20d86fe5f22deb25a1527e02bfe75d65ba6917a38ac87baf8e83fb469bd6b5f",
+      "sourcePngSha256": "2d5389580520a1e8fc0b7bc01cf5d92a33de2589dfc854247fc6335f9e34cb1a",
       "output": {
         "path": "baked/light-primary-app-renfo.webp",
         "width": 264,
         "height": 88,
         "mime": "image/webp",
-        "sha256": "2730e7750f2a7a1799fcaa0e160fed4ce3b97df462c97c2c85ca5c32cf0a323f",
-        "bytes": 5926,
-        "pixelSha256": "7a294b8c4ed2195b105d036d4e05ed74bfba47b2600d5c371ffb616f57c9ffd4"
+        "sha256": "e3f28dd14e01795cc4aa0b2d59e09f49a7e601cf34b1bd64097e7b5efc9b3172",
+        "bytes": 3846,
+        "pixelSha256": "886bcd77ac0ad45143ce230b1edec8b4c2fd85a96acf84170a3b468117d76b0d"
       },
       "exactDecodedPixels": true
     },
@@ -941,11 +1046,19 @@
         "theme": "light",
         "region": "primary-brand",
         "colors": [
-          "#427AAE",
-          "#203F6C",
-          "#345F91"
+          "#e9eff7",
+          "#f8f7f4",
+          "#e3e3df"
         ],
-        "opticalDark": true
+        "opticalDark": false,
+        "tint": {
+          "color": [
+            0.1411764705882353,
+            0.26666666666666666,
+            0.43529411764705883
+          ],
+          "alpha": 0.94
+        }
       },
       "geometry": {
         "width": 132,
@@ -966,15 +1079,15 @@
         16,
         22
       ],
-      "sourcePngSha256": "ba4830c90067aa7f2b55d9533db5d8659dca7ce250d92e32d6a92390d3418cf1",
+      "sourcePngSha256": "22352448e6ce3a01296a677e023541fde8b6774b1a9bb2a924c42754c807972e",
       "output": {
         "path": "baked/light-primary-brand.webp",
         "width": 264,
         "height": 88,
         "mime": "image/webp",
-        "sha256": "aa66dc602391aba13c557df94b4e47563bef2cda870fdeed83f5e4043e07a5dc",
-        "bytes": 5988,
-        "pixelSha256": "cdb8c2d28eb97af8f06ee8f15c454c4eec5d56de45116a194071ba1ff142cb7e"
+        "sha256": "8881e666e3601dca318ed7310e5feb36d048f6b5b6a8761136651f82fce04bff",
+        "bytes": 3634,
+        "pixelSha256": "74ba991351aa69f03cf59ec10f161a4984c77d99e8b2f51ad8469f2128ae03cb"
       },
       "exactDecodedPixels": true
     },
@@ -986,11 +1099,19 @@
         "theme": "light",
         "region": "primary-dishfork",
         "colors": [
-          "#B65D44",
-          "#82341F",
-          "#B6492E"
+          "#e9eff7",
+          "#f8f7f4",
+          "#e3e3df"
         ],
-        "opticalDark": true
+        "opticalDark": false,
+        "tint": {
+          "color": [
+            0.4823529411764706,
+            0.20392156862745098,
+            0.12549019607843137
+          ],
+          "alpha": 0.94
+        }
       },
       "geometry": {
         "width": 132,
@@ -1011,15 +1132,15 @@
         16,
         22
       ],
-      "sourcePngSha256": "0a4b5529afb33a0cfe884653cf0abe78343a73ee6a5c2e3586dcc45107d69d54",
+      "sourcePngSha256": "a4260210ccc7953d75295f6939ede819daceba0c0cdef7fae8ac77f55f337979",
       "output": {
         "path": "baked/light-primary-dishfork.webp",
         "width": 264,
         "height": 88,
         "mime": "image/webp",
-        "sha256": "49eb84006bb0d482482e448bd22977d1adc9cb59f26ba421696dab88c25abd3d",
-        "bytes": 5880,
-        "pixelSha256": "fbd1f022af938d2b9450d05cdd0e2ec5dc88e068d5eec8fe8af5ce2040a4a338"
+        "sha256": "c83e298b2cb7ff9828d89a740e88985c9aba97f690cf262d7c141cd3fc08cc12",
+        "bytes": 3690,
+        "pixelSha256": "cb01cb14a12e315d1768f3452c494088327dfc0b51a2895de0e9c789020ebb90"
       },
       "exactDecodedPixels": true
     },
@@ -1031,11 +1152,19 @@
         "theme": "light",
         "region": "primary-homestead",
         "colors": [
-          "#226DCC",
-          "#134799",
-          "#1560C8"
+          "#e9eff7",
+          "#f8f7f4",
+          "#e3e3df"
         ],
-        "opticalDark": true
+        "opticalDark": false,
+        "tint": {
+          "color": [
+            0.06274509803921569,
+            0.29411764705882354,
+            0.6196078431372549
+          ],
+          "alpha": 0.94
+        }
       },
       "geometry": {
         "width": 132,
@@ -1056,15 +1185,15 @@
         16,
         22
       ],
-      "sourcePngSha256": "33891a01fe090f0c32a56152000d59c272599313fa37b08a9d0a8df1b1665c05",
+      "sourcePngSha256": "6c8f6e281df8ba19271d269a646bd469210b1576c2610acbe23483b9baa99c53",
       "output": {
         "path": "baked/light-primary-homestead.webp",
         "width": 264,
         "height": 88,
         "mime": "image/webp",
-        "sha256": "675ad00737678fd1e8b2e03e63395be8a785c7bf262b2158d783d45047e71788",
-        "bytes": 5668,
-        "pixelSha256": "c043cc56c5c0979b6bcc8ad04336b2d047da7067fdcf100735d6a1571ea7f23e"
+        "sha256": "cb2d5b786f96a675048c4f52a5bacc61639f53e471d8e9c02bc893c9f1ba1bed",
+        "bytes": 3870,
+        "pixelSha256": "b27b9a5d8bd1ff5c5e572b16efb8a259476a3d7ed11b67c99198f23441a09698"
       },
       "exactDecodedPixels": true
     },
@@ -1076,11 +1205,19 @@
         "theme": "light",
         "region": "primary-iwatch",
         "colors": [
-          "#237ED7",
-          "#0755A4",
-          "#0A74DC"
+          "#e9eff7",
+          "#f8f7f4",
+          "#e3e3df"
         ],
-        "opticalDark": true
+        "opticalDark": false,
+        "tint": {
+          "color": [
+            0.027450980392156862,
+            0.2980392156862745,
+            0.5686274509803921
+          ],
+          "alpha": 0.94
+        }
       },
       "geometry": {
         "width": 132,
@@ -1101,15 +1238,15 @@
         16,
         22
       ],
-      "sourcePngSha256": "e402f6abd31cac7ecd1ee3a8f77865697e5820f5d0ce27ae6b15e0dbdefcca83",
+      "sourcePngSha256": "6a8f849cd872974d639b4d0075a1376293211319e8a44d24d7464543b0f2f152",
       "output": {
         "path": "baked/light-primary-iwatch.webp",
         "width": 264,
         "height": 88,
         "mime": "image/webp",
-        "sha256": "3f8f0ffc439b5ce6955a7a77d48baf4b6722c27a1bc747c0d3f65328a47331d6",
-        "bytes": 5860,
-        "pixelSha256": "f734c6c477dc4e4f5cee782323e7f0b18502866caf39cf67e86db213667c7a12"
+        "sha256": "0ff58a8ac1ed062e5b4b2b0fa9eeaa59683094fffde03d38afd8b02d55e8c74c",
+        "bytes": 3922,
+        "pixelSha256": "4a22d8f31b5c944a6fb4dd0cb80ba610dc1ead61defd82555a282980c183603c"
       },
       "exactDecodedPixels": true
     },
@@ -1121,11 +1258,19 @@
         "theme": "light",
         "region": "primary-reeve",
         "colors": [
-          "#168D95",
-          "#07575E",
-          "#077D8A"
+          "#e9eff7",
+          "#f8f7f4",
+          "#e3e3df"
         ],
-        "opticalDark": true
+        "opticalDark": false,
+        "tint": {
+          "color": [
+            0.023529411764705882,
+            0.32941176470588235,
+            0.36470588235294116
+          ],
+          "alpha": 0.94
+        }
       },
       "geometry": {
         "width": 132,
@@ -1146,15 +1291,15 @@
         16,
         22
       ],
-      "sourcePngSha256": "72501aec7d47422b449c7ced730aea85865c94792e25686fdbb40dabf14b61a6",
+      "sourcePngSha256": "47ec9baf42b6bdddb3469884dbf461b0355a4e484423676d4d0b41f5fca857a6",
       "output": {
         "path": "baked/light-primary-reeve.webp",
         "width": 264,
         "height": 88,
         "mime": "image/webp",
-        "sha256": "8be72e14b9d2d86e47c34cc3047ab830b4c9ab46c0ee8b81266b58c195ef1cb7",
-        "bytes": 5516,
-        "pixelSha256": "574411e152ce2ec3588f19e6ae0d5c7e26123a4577542347169e703241bd0c6c"
+        "sha256": "acfa44b65046f3a868c6c7d81eecc79d5bc8e0593b5d2f9df5355114319bcb96",
+        "bytes": 3674,
+        "pixelSha256": "692ffaad8ead2f298699262b5d18d501f5e2e22db6cfc7a856369a29896620c3"
       },
       "exactDecodedPixels": true
     },
@@ -1166,11 +1311,19 @@
         "theme": "light",
         "region": "primary-renfo",
         "colors": [
-          "#A3454F",
-          "#63232E",
-          "#8C2F39"
+          "#e9eff7",
+          "#f8f7f4",
+          "#e3e3df"
         ],
-        "opticalDark": true
+        "opticalDark": false,
+        "tint": {
+          "color": [
+            0.4549019607843137,
+            0.1411764705882353,
+            0.1803921568627451
+          ],
+          "alpha": 0.94
+        }
       },
       "geometry": {
         "width": 132,
@@ -1191,15 +1344,15 @@
         16,
         22
       ],
-      "sourcePngSha256": "78d72ce19e551250531bb2f96fb53aa000f26af4d02fba9700fbb6baa7f174da",
+      "sourcePngSha256": "7bab1be1f175eb3decc4800559e149007fe2deb05119c892ab7405f240c0bbd2",
       "output": {
         "path": "baked/light-primary-renfo.webp",
         "width": 264,
         "height": 88,
         "mime": "image/webp",
-        "sha256": "1e80373906d910b8d12c5a66a314514521021fa694de371bf0f89af468502ff8",
-        "bytes": 5872,
-        "pixelSha256": "a51f2a7b1e4bb8af4336d06776d78315b45607737f212591ad5d30b928a9d1e5"
+        "sha256": "c2225865504fa5f4eff69dedde84df1bbce65d2ffaa470e184c5fe775f49b926",
+        "bytes": 3618,
+        "pixelSha256": "bb3ea2ed160f60e32dc219cc34e4448efb039c0ec8813ff3562ba96d5e291a97"
       },
       "exactDecodedPixels": true
     },

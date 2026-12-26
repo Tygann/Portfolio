@@ -9,7 +9,7 @@ import os from 'node:os';
 import {stripTypeScriptTypes} from 'node:module';
 import {chromium} from 'playwright';
 import sharp from 'sharp';
-import {upstream,sourceColors,opticalDark,studioShapes,padding} from './contract.mjs';
+import {upstream,sourceColors,opticalDark,primaryTintFor,publicDarkPrimarySheen,studioShapes,padding} from './contract.mjs';
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const shared=new URL('../../cloudflare/screenshot-studio/material-source/',import.meta.url);
 const engine=fs.readFileSync(new URL('engine.ts',shared));
@@ -31,14 +31,15 @@ try{
  const errors=[],external=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(!r.url().startsWith(url))external.push(r.url())});
  await page.goto(url);await page.waitForFunction(()=>typeof window.bake==='function');
  const entries=[],images={};
- for(const theme of ['dark','light'])for(const {shape,width,height,radius,region,slice,cssSlice} of studioShapes){
+ const shapes=process.argv.includes('--primary-only')?studioShapes.filter(({region})=>region.startsWith('primary-')):studioShapes;
+ for(const theme of ['dark','light'])for(const {shape,width,height,radius,region,slice,cssSlice} of shapes){
   const uri=await page.evaluate(args=>window.bake(...args),[width,height,radius,theme,region]);
   const png=Buffer.from(uri.split(',')[1],'base64'),raw=await sharp(png).ensureAlpha().raw().toBuffer();
   const webp=await sharp(png).webp({lossless:true,quality:100,effort:6}).toBuffer();
   const decoded=await sharp(webp).ensureAlpha().raw().toBuffer();
   if(!raw.equals(decoded))throw Error('Lossless output altered pixels');
   const name=theme+'-'+shape+'.webp';images[name]=webp.toString('base64');
-  entries.push({shape,theme,region,sourceTexture:{theme,region,colors:sourceColors(theme,region),...(region.startsWith("primary-")?{opticalDark:opticalDark(theme,region)}:{})},geometry:{width,height,radius,padding},slice,cssSlice,sourcePngSha256:sha(png),output:{path:'baked/'+name,width:width*2,height:height*2,mime:'image/webp',sha256:sha(webp),bytes:webp.length,pixelSha256:sha(raw)},exactDecodedPixels:true});
+  entries.push({shape,theme,region,sourceTexture:{theme,region,colors:sourceColors(theme,region),...(region.startsWith("primary-")?{opticalDark:opticalDark(theme,region),tint:primaryTintFor(theme,region),...(theme==='dark'?{sheen:publicDarkPrimarySheen}:{})}:{})},geometry:{width,height,radius,padding},slice,cssSlice,sourcePngSha256:sha(png),output:{path:'baked/'+name,width:width*2,height:height*2,mime:'image/webp',sha256:sha(webp),bytes:webp.length,pixelSha256:sha(raw)},exactDecodedPixels:true});
  }
  if(errors.length||external.length)throw Error(JSON.stringify({errors,external}));
  entries.sort((a,b)=>a.output.path.localeCompare(b.output.path));

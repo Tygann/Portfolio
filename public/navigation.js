@@ -129,7 +129,9 @@
     if (loading.has(theme)) return loading.get(theme);
     const promise = Promise.all([...names].map(name => {
       const img = new Image();
-      img.src = '/icons/glass/v1/' + theme + '-' + name + '.webp';
+      // New primary shader faces use a versioned URL so an existing browser
+      // cannot reuse the old inverse-tone material after an ordinary refresh.
+      img.src = '/icons/glass/v1/' + theme + '-' + name + '.webp' + (name.startsWith('primary-') ? '?v=2' : '');
       return img.decode().then(() => img);
     })).catch(() => null);
     loading.set(theme, promise);

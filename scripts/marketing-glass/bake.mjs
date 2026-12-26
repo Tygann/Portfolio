@@ -1,6 +1,6 @@
 import {getGlassEngine, DESIGN_HEIGHT} from './engine.mjs';
 import {faceOf,FROSTED} from './face.mjs';
-import {sourceColors,opticalDark,padding} from './material-contract.mjs';
+import {sourceColors,opticalDark,primaryTintFor,publicDarkPrimarySheen,padding} from './material-contract.mjs';
 const stats=window.glassMetrics={engine:'Liquid Glass UI / exact upstream 38ed8b9b2792e',start:performance.now(),rendered:0,cacheHits:0,failed:0,paintCalls:0,active:0,maxActive:0,firstFrameMs:null};
 const cache=new Map(), limit=24;
 const quiet=()=>['(prefers-reduced-motion: reduce)','(prefers-reduced-transparency: reduce)','(forced-colors: active)','(prefers-contrast: more)'].some(q=>matchMedia(q).matches);
@@ -22,7 +22,7 @@ export async function render(w,h,radius,scheme,region,variant='frosted'){
   if(quiet()||!w||!h||w>420||h>360){resolve(null);return}
   let engine;try{engine=getGlassEngine()}catch{stats.failed++;resolve(null);return}
   if(!engine){stats.failed++;resolve(null);return}
-  const dark=scheme==='dark',tone=opticalDark(scheme,region),pad=27,face=faceOf(variant,w,h,tone,false,.5),surface=tone?[.11,.12,.13]:[.96,.96,.95],color=tone?[0,0,0]:[1,1,1];
+  const dark=scheme==='dark',tone=opticalDark(scheme,region),pad=27,face={...faceOf(variant,w,h,tone,false,.5),...(region.startsWith('primary-')?{tint:primaryTintFor(scheme,region),...(scheme==='dark'?{sheen:publicDarkPrimarySheen}:{})}:{})},surface=tone?[.11,.12,.13]:[.96,.96,.95],color=tone?[0,0,0]:[1,1,1];
   const sandbox=document.createElement('div');sandbox.className='glass-render-sandbox';sandbox.setAttribute('aria-hidden','true');
   const canvas=document.createElement('canvas');sandbox.append(canvas);document.body.append(sandbox);const ctx=canvas.getContext('2d');
   if(!ctx){sandbox.remove();resolve(null);return}

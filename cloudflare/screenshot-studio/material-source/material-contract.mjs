@@ -11,25 +11,17 @@ export const neutralPalettes={
  dark:{field:['#30353c','#191a1c','#2b2e32'],card:['#33363a','#1b1d20','#303235']},
  light:{field:['#e9eff7','#f8f7f4','#e3e3df'],card:['#ffffff','#e8e9eb','#f8f7f4']}
 };
-// Synthetic brand plates, using the original semantic accent families. The
-// reverse optical tone keeps white labels on deep daytime colors and dark
-// labels on pale nighttime colors, without modifying the upstream shader.
-export const accentPalettes={
- light:{
-  'primary-brand':['#427AAE','#203F6C','#345F91'],
-  'primary-iwatch':['#237ED7','#0755A4','#0A74DC'],
-  'primary-homestead':['#226DCC','#134799','#1560C8'],
-  'primary-renfo':['#A3454F','#63232E','#8C2F39']
- },
- dark:{
-  'primary-brand':['#BCD6F2','#90B9E3','#ACC8EA'],
-  'primary-iwatch':['#74C1F8','#3898DF','#4DB2FF'],
-  'primary-homestead':['#B1E2F5','#7ABAD8','#9ED8F0'],
-  'primary-renfo':['#F0D27E','#D1AF47','#E6C35C']
- }
+// The upstream GlassFace.tint parameter colors the actual optical material.
+// Keep the fixed neutral source texture and correct theme tone. The daytime
+// tint inputs are calibrated for contrast after real shader lift; the
+// nighttime brand hue is more saturated without losing dark-label contrast.
+export const primaryTint={
+ light:{'primary-brand':'#24446F','primary-iwatch':'#074C91','primary-homestead':'#104B9E','primary-renfo':'#74242E'},
+ dark:{'primary-brand':'#94C4FF','primary-iwatch':'#4DB2FF','primary-homestead':'#9ED8F0','primary-renfo':'#E6C35C'}
 };
-export const sourceColors=(theme,region)=>neutralPalettes[theme][region]||accentPalettes[theme][region];
-export const opticalDark=(theme,region)=>region.startsWith('primary-')?theme==='light':theme==='dark';
+export const sourceColors=(theme,region)=>neutralPalettes[theme][region]||(Object.hasOwn(primaryTint[theme],region)?neutralPalettes[theme].field:undefined);
+export const primaryTintFor=(theme,region)=>({color:primaryTint[theme][region].slice(1).match(/../g).map(v=>parseInt(v,16)/255),alpha:theme==='dark'?.88:.94});
+export const opticalDark=(theme,region)=>theme==='dark';
 export const studioShapes=[
  {shape:'pill',width:132,height:44,radius:22,region:'field',slice:[32,44],cssSlice:[16,22]},
  {shape:'circle',width:44,height:44,radius:22,region:'field',slice:null,cssSlice:null},

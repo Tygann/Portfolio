@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { createRequire } from 'node:module';
 import { mkdir } from 'node:fs/promises';
+import sharp from 'sharp';
 const require = createRequire(import.meta.url);
 const axePath = require.resolve('axe-core/axe.min.js');
 const routes = ['', 'renfo/', 'homestead/', 'iwatch/', 'iwatch/privacy/', 'iwatch/support/', 'iwatch/legal/', 'renfo/support/', 'renfo/privacy/', 'renfo/legal/', 'homestead/support/', 'homestead/privacy/', 'homestead/legal/'];
@@ -243,7 +244,7 @@ test('baked glass surfaces preserve public actions, header geometry, and fallbac
           expect(header.clip).toContain('round');
           expect(header.pointer).toBe('none');
           expect(header.shadow).toBe('none');
-          expect(header.filter).toBe('none');
+          expect(header.filter).toContain('blur');
           // Landscape removes the previous transform containing block. The
           // optical face must still be positioned against its own header.
           expect(header.position).toBe('relative');
@@ -323,5 +324,86 @@ test('floating optical header stays inside its host in short landscape at fracti
         expect(await page.evaluate(()=>document.body.scrollWidth-innerWidth)).toBe(0);
       }
     } finally {await context.close()}
+  }
+});
+
+test('public floating header transmits the actual changing backdrop with readable text', async ({ page }, testInfo) => {
+  test.setTimeout(120000);
+  const lum=rgb=>rgb.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);
+  const contrast=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+  const capture=async()=>{
+    const {data,info}=await sharp(await page.screenshot({animations:'disabled'})).removeAlpha().raw().toBuffer({resolveWithObject:true});
+    const bounds=await page.locator('.nav-inner').evaluate(h=>{
+      const r=h.getBoundingClientRect(),label=h.querySelector('.nav-name'),l=label.getBoundingClientRect();
+      return {left:r.left,top:r.top,w:r.width,h:r.height,labelRight:l.right,fg:getComputedStyle(label).color.match(/[0-9.]+/g).slice(0,3).map(Number),opacity:getComputedStyle(h,'::before').opacity,filter:getComputedStyle(h).backdropFilter||getComputedStyle(h).webkitBackdropFilter};
+    });
+    const pixel=(x,y)=>[...data.subarray((Math.floor(y)*info.width+Math.floor(x))*info.channels,(Math.floor(y)*info.width+Math.floor(x))*info.channels+3)];
+    return {middle:pixel(bounds.left+bounds.w/2,bounds.top+bounds.h/2),nearLabel:[pixel(bounds.labelRight-5,bounds.top+bounds.h/2-14),pixel(bounds.labelRight-5,bounds.top+bounds.h/2+14)],bounds};
+  };
+  for(const theme of ['light','dark']) for(const route of ['/renfo/','/homestead/','/iwatch/']){
+    await page.emulateMedia({colorScheme:theme,reducedMotion:'reduce'});
+    await page.setViewportSize({width:844,height:480});
+    await page.goto(route);
+    await expect.poll(()=>page.locator('html').getAttribute('data-site-glass-ready')).toBe(theme);
+    await page.evaluate(()=>scrollTo({top:650,behavior:'instant'}));
+    await expect(page.locator('.nav')).toHaveClass(/nav-floating/);
+    // Test-only synthetic public content directly behind the real floating nav.
+    await page.evaluate(()=>{const d=document.createElement('div');d.id='header-test-backdrop';d.style.cssText='position:fixed;inset:0;background:#00c6ec;z-index:9;pointer-events:none';document.body.append(d)});
+    const a=await capture();
+    await page.locator('#header-test-backdrop').evaluate(d=>d.style.background='#ed297b');
+    const b=await capture();
+    const delta=Math.max(...a.middle.map((n,i)=>Math.abs(n-b.middle[i])));
+    expect(delta,route+' '+theme+' actual underlying color reaches the optical face').toBeGreaterThan(20);
+    for (const rgb of [...a.nearLabel,...b.nearLabel]) expect(contrast(a.bounds.fg,rgb),route+' '+theme+' colored background label contrast').toBeGreaterThanOrEqual(4.5);
+    await page.locator('#header-test-backdrop').evaluate((d,c)=>d.style.background=c,theme==='dark'?'#ffffff':'#000000');
+    const worst=await capture();
+    for (const rgb of worst.nearLabel) expect(contrast(worst.bounds.fg,rgb),route+' '+theme+' worst-case label contrast').toBeGreaterThanOrEqual(4.5);
+    expect(a.bounds.filter).toContain('blur');
+    expect(Number(a.bounds.opacity)).toBeLessThan(1);
+    console.log('Public header optics',JSON.stringify({route,theme,opacity:Number(a.bounds.opacity),transmittedColorDelta:delta,minContrast:Math.min(...[...a.nearLabel,...b.nearLabel,...worst.nearLabel].map(rgb=>contrast(a.bounds.fg,rgb)))}));
+    await page.locator('#header-test-backdrop').evaluate(d=>d.remove());
+    await page.screenshot({path:'.codex-previews/'+testInfo.project.name+'-translucent-'+theme+'-'+route.split('/')[1]+'.png'});
+  }
+  // Higher contrast must select the real solid fallback. A fresh query and
+  // the browser's actual resume lifecycle are important: Firefox's dynamic
+  // emulation can leave existing MediaQueryList objects and CSS stale.
+  await page.emulateMedia({contrast:'more'});
+  if(await page.evaluate(()=>matchMedia('(prefers-contrast: more)').matches)){
+    const fallback=async()=>{
+      await expect(page.locator('html')).toHaveAttribute('data-site-glass-quiet','');
+      await expect(page.locator('html')).not.toHaveAttribute('data-site-glass-ready',/./);
+      await page.evaluate(()=>{const d=document.createElement('div');d.id='header-test-backdrop';d.style.cssText='position:fixed;inset:0;background:#00c6ec;z-index:9;pointer-events:none';document.body.append(d)});
+      for(const marker of ['dark',null]){
+        await page.evaluate(value=>{if(value)document.documentElement.dataset.siteGlassReady=value;else delete document.documentElement.dataset.siteGlassReady},marker);
+        await expect.poll(()=>page.locator('.nav-inner').evaluate(e=>({filter:getComputedStyle(e).backdropFilter||getComputedStyle(e).webkitBackdropFilter,face:getComputedStyle(e,'::before').content}))).toEqual({filter:'none',face:'none'});
+        const color=await page.locator('.nav-inner').evaluate(e=>getComputedStyle(e).backgroundColor);
+        expect(color).toMatch(/^rgb\(/);
+        await page.locator('#header-test-backdrop').evaluate(d=>d.style.background='#00c6ec');
+        const a=await capture();
+        await page.locator('#header-test-backdrop').evaluate(d=>d.style.background='#ed297b');
+        const b=await capture();
+        expect(a.middle).toEqual(b.middle);
+        for(const rgb of [...a.nearLabel,...b.nearLabel]) expect(contrast(a.bounds.fg,rgb)).toBeGreaterThanOrEqual(4.5);
+      }
+      await page.locator('#header-test-backdrop').evaluate(d=>d.remove());
+    };
+    // Test a resumed page whose existing media-query state may be stale.
+    // Do not mutate the preference marker; the production focus handler
+    // must read fresh system preference values and set it itself.
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await fallback();
+    // Test a genuine initial navigation with the preference already set.
+    await page.reload();
+    await page.evaluate(()=>scrollTo({top:650,behavior:'instant'}));
+    await expect(page.locator('.nav')).toHaveClass(/nav-floating/);
+    await fallback();
+    // The ordinary optical face returns after leaving the quiet preference.
+    await page.emulateMedia({contrast:'no-preference'});
+    await page.reload();
+    await page.evaluate(()=>scrollTo({top:650,behavior:'instant'}));
+    await expect(page.locator('.nav')).toHaveClass(/nav-floating/);
+    await expect.poll(()=>page.locator('html').evaluate(e=>e.hasAttribute('data-site-glass-quiet'))).toBe(false);
+    await expect.poll(()=>page.locator('html').getAttribute('data-site-glass-ready')).toBe('dark');
+    expect((await capture()).bounds.filter).toContain('blur');
   }
 });

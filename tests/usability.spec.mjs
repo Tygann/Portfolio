@@ -1,19 +1,55 @@
 import { test, expect } from '@playwright/test';
 
+// A lazy <picture> can have an empty currentSrc while the browser selects a
+// new system-theme source. Poll actual decoded-ready state instead of throwing
+// in new URL(''); never substitute the fallback src or accept a broken image.
+const selectedIcon = icon => icon.evaluate(img => img.currentSrc && img.complete && img.naturalWidth > 0 ? new URL(img.currentSrc).pathname : null);
+async function expectIcon(icon,path) {
+  await expect.poll(() => selectedIcon(icon)).toBe(path);
+  await icon.evaluate(img => img.decode());
+  expect(await selectedIcon(icon)).toBe(path);
+}
+
 for (const app of ['dishfork', 'reeve']) test(`${app} icon follows saved appearance and system changes`, async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await page.addInitScript(() => localStorage.setItem('theme', 'dark'));
   await page.goto('/');
   const icon = page.locator(`.tile-${app} img`);
   await icon.scrollIntoViewIfNeeded();
-  const selectedIcon = () => icon.evaluate(img => new URL(img.currentSrc).pathname);
-  await expect.poll(selectedIcon).toBe(`/icons/${app}-dark-web.png`);
+  await expectIcon(icon,`/icons/${app}-dark-web.png`);
   await page.evaluate(() => window.siteAppearance.set('light'));
-  await expect.poll(selectedIcon).toBe(`/icons/${app}-light-web.png`);
+  await expectIcon(icon,`/icons/${app}-light-web.png`);
   await page.evaluate(() => window.siteAppearance.set('auto'));
   await page.emulateMedia({ colorScheme: 'dark' });
-  await expect.poll(selectedIcon).toBe(`/icons/${app}-dark-web.png`);
-  await icon.evaluate(img => img.decode());
+  await expectIcon(icon,`/icons/${app}-dark-web.png`);
+});
+
+test('Chromium waits for actual lazy icon selection during a delayed system theme change', async ({ page, browserName }) => {
+  test.skip(browserName!=='chromium','Chromium reproduces empty currentSrc while the selected request is pending');
+  await page.emulateMedia({colorScheme:'light'});
+  await page.addInitScript(()=>localStorage.setItem('theme','dark'));
+  let hold=false,release,requestHeld;
+  const gate=new Promise(r=>release=r),observed=new Promise(r=>requestHeld=r);
+  await page.route('**/icons/dishfork-dark-web.png',async route=>{
+    if(hold){requestHeld();await gate}
+    await route.continue();
+  });
+  try {
+    await page.goto('/');
+    const icon=page.locator('.tile-dishfork img');
+    await icon.scrollIntoViewIfNeeded();
+    await expectIcon(icon,'/icons/dishfork-dark-web.png');
+    await page.evaluate(()=>window.siteAppearance.set('light'));
+    await expectIcon(icon,'/icons/dishfork-light-web.png');
+    await page.evaluate(()=>window.siteAppearance.set('auto'));
+    hold=true;
+    await page.emulateMedia({colorScheme:'dark'});
+    await observed;
+    await expect.poll(()=>icon.evaluate(img=>({src:img.currentSrc,complete:img.complete,width:img.naturalWidth,media:img.closest('picture').querySelector('source').media,theme:document.documentElement.dataset.theme}))).toEqual({src:'',complete:false,width:0,media:'all',theme:'dark'});
+    expect(await selectedIcon(icon)).toBeNull();
+    release();hold=false;
+    await expectIcon(icon,'/icons/dishfork-dark-web.png');
+  } finally { release(); }
 });
 
 test('stored appearance controls rendering before the footer scripts load', async ({ page }) => {

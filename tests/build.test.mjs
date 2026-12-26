@@ -125,6 +125,8 @@ test('public baked glass assets match the reviewed lossless source manifest', as
   assert.equal(manifest.entries.length,28);
   for (const e of manifest.entries) {
     const path = e.output.path.split('/').at(-1);
+    if(e.shape.startsWith('header-')){assert.equal(e.geometry.radius,e.geometry.height/2,'fully round baked header');assert.deepEqual(e.cssSlice,[26,28]);}
+    if(e.theme==='light'&&e.shape==='circle'){assert.equal(e.region,'circle','distinct owned light neutral input');assert.equal(e.sourceTexture.sheen,.46,'genuine light neutral directional sheen');}
     const bytes=readFileSync('dist/icons/glass/v1/'+path);
     assert.equal(digest(bytes),e.output.sha256);
     const {data,info}=await sharp(bytes).ensureAlpha().raw().toBuffer({resolveWithObject:true});
@@ -141,7 +143,7 @@ test('public baked glass assets match the reviewed lossless source manifest', as
       assert.equal(e.sourceTexture.opticalDark,dark,'genuine tint uses the actual theme: '+path);
       assert.ok(e.sourceTexture.tint?.alpha>0&&e.sourceTexture.tint.alpha<1,'explicit upstream GlassFace tint: '+path);
       assert.equal(e.sourceTexture.tint.color.length,3);
-      if(dark)assert.equal(e.sourceTexture.sheen,.36,'actual shader dark sheen calibrated for desktop rasterization: '+path);
+      assert.equal(e.sourceTexture.sheen,.36,'actual shader sheen calibrated for desktop rasterization: '+path);
       const at=y=>[...data.subarray((y*info.width+Math.floor(info.width/2))*4,(y*info.width+Math.floor(info.width/2))*4+4)];
       const edge=at(0),body=at(Math.floor(info.height/2));
       const [r,g,b]=body;

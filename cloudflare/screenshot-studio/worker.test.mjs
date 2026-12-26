@@ -180,6 +180,10 @@ test('baked neutral glass material is exact, fixed, authenticated and no-store',
  assert.equal(manifest.schemaVersion,1);assert.equal(manifest.entries.length,18);
  assert.equal(manifest.entries.filter(e=>e.region.startsWith("primary-")).length,8);
  const digest=b=>createHash('sha256').update(b).digest('hex');
+ const {default:sharp}=await import('sharp');
+ const lum=rgb=>rgb.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);
+ const darkForeground={'primary-brand':[23,37,54],'primary-iwatch':[2,26,51],'primary-homestead':[10,42,85],'primary-renfo':[42,31,2]};
+
  assert.equal(digest(readFileSync(new URL('./material-source/engine.ts',import.meta.url))),manifest.upstream.engineSha256);
  assert.equal(digest(readFileSync(new URL('./material-source/glass-surface.tsx',import.meta.url))),manifest.upstream.faceSourceSha256);
  for(const entry of manifest.entries){
@@ -188,6 +192,23 @@ test('baked neutral glass material is exact, fixed, authenticated and no-store',
   const r=await f.fetch(route);assert.equal(r.status,200);assert.equal(r.headers.get('content-type'),'image/webp');assert.equal(r.headers.get('cache-control'),'private, no-store');
   assert.match(r.headers.get('content-security-policy'),/img-src 'self';/);
   const data=Buffer.from(await r.arrayBuffer());assert.equal(data.length,entry.output.bytes);assert.equal(digest(data),entry.output.sha256);assert.equal(data.subarray(8,12).toString(),'WEBP');
+  if(entry.region.startsWith('primary-')){
+   assert.equal(entry.sourceTexture.opticalDark,entry.theme==='dark','tinted material uses actual theme optics');
+   assert.ok(entry.sourceTexture.tint.alpha>0&&entry.sourceTexture.tint.alpha<1,'explicit genuine shader tint parameter');
+   assert.equal(entry.sourceTexture.tint.color.length,3);
+   const {data:rgba,info}=await sharp(data).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+   assert.equal(digest(rgba),entry.output.pixelSha256);
+   const fg=entry.theme==='light'?[255,255,255]:darkForeground[entry.region],text=lum(fg);
+   for(let y=20;y<info.height-20;y++)for(let x=44;x<info.width-44;x++){
+    const i=(y*info.width+x)*4,backdrop=lum([...rgba.subarray(i,i+3)]);
+    assert.equal(rgba[i+3],255,'label-safe plate remains fully private opaque');
+    assert.ok((Math.max(text,backdrop)+.05)/(Math.min(text,backdrop)+.05)>=4.5,'actual tinted material label contrast '+route);
+   }
+   const at=y=>[...rgba.subarray((y*info.width+Math.floor(info.width/2))*4,(y*info.width+Math.floor(info.width/2))*4+4)],edge=at(0),body=at(Math.floor(info.height/2)),bg=entry.theme==='dark'?[25,26,28]:[248,247,244];
+   const composite=edge.slice(0,3).map((v,i)=>v*edge[3]/255+bg[i]*(1-edge[3]/255));
+   assert.ok((lum(composite)+.05)/(lum(body.slice(0,3))+.05)>=(entry.theme==='dark'?1.5:1.8),'directional rim remains visible on actual theme background '+route);
+  }
+
  }
  assert.equal((await f.fetch('/ui/glass/dark-unknown.webp')).status,404);
  assert.equal((await f.fetch('/ui/glass/light-pill.webp',{method:'POST'})).status,405);

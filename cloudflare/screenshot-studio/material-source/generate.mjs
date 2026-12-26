@@ -9,7 +9,7 @@ import os from 'node:os';
 import {stripTypeScriptTypes} from 'node:module';
 import {chromium} from 'playwright';
 import sharp from 'sharp';
-import {upstream,sourceColors,opticalDark,studioShapes,padding} from './material-contract.mjs';
+import {upstream,sourceColors,opticalDark,primaryTintFor,studioShapes,padding} from './material-contract.mjs';
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const engine=fs.readFileSync(new URL('./engine.ts',import.meta.url));
 const face=fs.readFileSync(new URL('./glass-surface.tsx',import.meta.url));
@@ -37,7 +37,7 @@ try{
   const decoded=await sharp(webp).ensureAlpha().raw().toBuffer();
   if(!raw.equals(decoded))throw Error('Lossless output altered pixels');
   const name=theme+'-'+shape+'.webp';images[name]=webp.toString('base64');
-  entries.push({shape,theme,region,sourceTexture:{theme,region,colors:sourceColors(theme,region),...(region.startsWith("primary-")?{opticalDark:opticalDark(theme,region)}:{})},geometry:{width,height,radius,padding},slice,cssSlice,sourcePngSha256:sha(png),output:{path:'baked/'+name,width:width*2,height:height*2,mime:'image/webp',sha256:sha(webp),bytes:webp.length,pixelSha256:sha(raw)},exactDecodedPixels:true});
+  entries.push({shape,theme,region,sourceTexture:{theme,region,colors:sourceColors(theme,region),...(region.startsWith("primary-")?{opticalDark:opticalDark(theme,region),tint:primaryTintFor(theme,region)}:{})},geometry:{width,height,radius,padding},slice,cssSlice,sourcePngSha256:sha(png),output:{path:'baked/'+name,width:width*2,height:height*2,mime:'image/webp',sha256:sha(webp),bytes:webp.length,pixelSha256:sha(raw)},exactDecodedPixels:true});
  }
  if(errors.length||external.length)throw Error(JSON.stringify({errors,external}));
  entries.sort((a,b)=>a.output.path.localeCompare(b.output.path));

@@ -172,7 +172,7 @@ test('desktop and mobile: choose and confirm a destination directly',async()=>{
   }
   // Sample rendered paint away from text on synthetic controls. No harsh
   // gradient or double rim, while enabled text remains readable.
-  for(const sel of ['#moreButton','#apps a[aria-current=page]','.gallery-toggle:not(:disabled)','.download-toggle']){
+  for(const sel of ['#moreButton','#apps a[aria-current=page]','.gallery-toggle:not(:disabled)','.download-toggle','#capture','.update-toggle:not(:disabled)']){
    const loc=page.locator(sel).first(),fg=luminance(await loc.evaluate(e=>getComputedStyle(e).color));
    const {data,info}=await sharp(await loc.screenshot()).removeAlpha().raw().toBuffer({resolveWithObject:true});
    const pixel=y=>Array.from(data.subarray((y*info.width+Math.floor(info.width/2))*info.channels,(y*info.width+Math.floor(info.width/2))*info.channels+3));

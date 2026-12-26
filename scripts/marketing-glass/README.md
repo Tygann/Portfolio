@@ -16,19 +16,23 @@ primary-only correction use `--primary-only`, preserving all other reviewed
 assets and manifest entries byte-for-byte. Primary faces use the original
 shader’s explicit tint parameter, with the current theme tone and fixed
 neutral synthetic field, rather than an inverse-tone colored backdrop. The
-public dark faces use the upstream sheen parameter at .36 to retain their
-real highlights when CSS rasterization samples the specular rim at DPR1;
-light faces and label-safe center pixels are unchanged.
+public primary faces use the upstream sheen parameter at .36 in both
+appearances to retain genuine directional highlights when CSS rasterization
+samples the specular rim at DPR1. Light label-safe center colors are unchanged;
+dark tint inputs are richer semantic hues with white-label contrast verified.
+The light circle uses a separate, slightly cooler/darker owned neutral plate and upstream .46 directional sheen; use `--circle-only` for a bounded neutral correction.
+Fully round 56px floating header geometry uses a 28px radius and 26/28px slices.
 MIT license and frosted notice accompany the shipped output.
 
-Only site action pills, professional links and the detached app navigation
-header are decorated. Original semantic colors, dimensions, hit areas and
-interaction/focus behavior remain. CSS nine-slices preserve the corners;
+Only site action pills, professional links, header Appearance controls and the
+detached app navigation header are decorated. Portfolio Contact and Appearance
+share a 40px visual face inside a 44px accessible target; app header controls
+retain their 44px faces. Original interaction/focus behavior remains. CSS nine-slices preserve the corners;
 no runtime WebGL, animation loop, DOM sampling, or dependency. Reduced
 transparency, greater contrast, no JS and failed asset decoding retain the
 original CSS surface. The already-allowed /icons/ route serves versioned
 synthetic assets without routing or security changes.
 
 Primary labels and icons use white in both appearances. The genuine dark
-tints are deeper versions of each semantic hue, and the CSS fallback uses
+tints are richer versions of each semantic hue, and the CSS fallback uses
 contrast-safe deeper theme tokens rather than recoloring neutral controls.

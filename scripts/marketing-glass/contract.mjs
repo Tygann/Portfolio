@@ -22,9 +22,9 @@ export const primaryTint={
   'primary-app-renfo':'#8A1825','primary-app-homestead':'#214F90','primary-app-iwatch':'#174A9E'
  },
  dark:{
-  'primary-brand':'#477CBF','primary-iwatch':'#0877CC','primary-homestead':'#247F9D','primary-renfo':'#A48124',
-  'primary-reeve':'#097F89','primary-dishfork':'#BA613B',
-  'primary-app-renfo':'#A18024','primary-app-homestead':'#2D8096','primary-app-iwatch':'#4A7BC0'
+  'primary-brand':'#2E7DCE','primary-iwatch':'#0783E0','primary-homestead':'#168196','primary-renfo':'#B0780B',
+  'primary-reeve':'#00848A','primary-dishfork':'#C5562A',
+  'primary-app-renfo':'#B0780B','primary-app-homestead':'#14819B','primary-app-iwatch':'#237CDC'
  }
 };
 export const headerPalettes={
@@ -39,17 +39,19 @@ export const headerPalettes={
   'header-iwatch':['#273A56','#101E32','#20314B']
  }
 };
-export const sourceColors=(theme,region)=>neutralPalettes[theme][region]||headerPalettes[theme][region]||(Object.hasOwn(primaryTint[theme],region)?neutralPalettes[theme].field:undefined);
-export const primaryTintFor=(theme,region)=>({color:primaryTint[theme][region].slice(1).match(/../g).map(v=>parseInt(v,16)/255),alpha:theme==='dark'?.88:.94});
+export const sourceColors=(theme,region)=>region==='circle'?(theme==='light'?['#C0CAD3','#C6CDD4','#B8C1CA']:neutralPalettes.dark.field):neutralPalettes[theme][region]||headerPalettes[theme][region]||(Object.hasOwn(primaryTint[theme],region)?neutralPalettes[theme].field:undefined);
+export const primaryTintFor=(theme,region)=>({color:primaryTint[theme][region].slice(1).match(/../g).map(v=>parseInt(v,16)/255),alpha:theme==='dark'?.96:.94});
 // Public CSS nine-slices can downsample a half-pixel specular rim at DPR1.
-// Preserve actual shader sheen across the first 6px of the dark optical face,
+// Preserve actual shader sheen across the first 6px of the optical face in both appearances,
 // not a second CSS border or shadow. Label-safe center values are unchanged.
-export const publicDarkPrimarySheen=.36;
+export const publicPrimarySheen=.36;
+// A separately owned light circle retains its rim even on a moving public backdrop.
+export const lightCircleSheen=.46;
 export const opticalDark=(theme,region)=>theme==='dark';
 export const studioShapes=[
- {shape:'circle',width:44,height:44,radius:22,region:'field',slice:null,cssSlice:null},
+ {shape:'circle',width:44,height:44,radius:22,region:'circle',slice:null,cssSlice:null},
  {shape:'professional',width:128,height:44,radius:22,region:'card',slice:[32,44],cssSlice:[16,22]},
  ...['brand','iwatch','homestead','renfo','reeve','dishfork','app-renfo','app-homestead','app-iwatch'].map(name=>({shape:'primary-'+name,width:132,height:44,radius:22,region:'primary-'+name,slice:[32,44],cssSlice:[16,22]})),
- ...['renfo','homestead','iwatch'].map(name=>({shape:'header-'+name,width:240,height:56,radius:24,region:'header-'+name,slice:[40,48],cssSlice:[20,24]}))
+ ...['renfo','homestead','iwatch'].map(name=>({shape:'header-'+name,width:240,height:56,radius:28,region:'header-'+name,slice:[52,56],cssSlice:[26,28]}))
 ];
 export const padding=Object.freeze({top:27,right:27,bottom:34,left:27});

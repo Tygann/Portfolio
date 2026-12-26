@@ -117,8 +117,11 @@
       if (document.querySelector('.accent-' + name + ' .button')) names.add('primary-' + name);
     if (document.querySelector('.professional-pill')) names.add('professional');
   }
-  const queries = ['(prefers-reduced-transparency: reduce)', '(prefers-contrast: more)', '(forced-colors: active)'].map(q => matchMedia(q));
-  const quiet = () => queries.some(q => q.matches);
+  const queries = ['(prefers-reduced-transparency: reduce)', '(prefers-contrast: more)', '(forced-colors: active)'];
+  // Read the current preference, not a previously captured MediaQueryList.
+  // A suspended page may resume before browser style/event caches catch up.
+  const quiet = () => queries.some(q => matchMedia(q).matches);
+  const syncQuiet = () => { const current = quiet(); root.toggleAttribute('data-site-glass-quiet', current); return current; };
   const scheme = () => root.dataset.theme === 'dark' ? 'dark' : 'light';
   const loading = new Map();
   let revision = 0;
@@ -135,12 +138,16 @@
   async function apply() {
     const rev = ++revision, theme = scheme();
     delete root.dataset.siteGlassReady;
-    if (quiet() || !CSS.supports('border-image-slice', 'fill 1')) return;
-    if (await preload(theme) && rev === revision && scheme() === theme && !quiet())
+    if (syncQuiet() || !CSS.supports('border-image-slice', 'fill 1')) return;
+    if (await preload(theme) && rev === revision && scheme() === theme && !syncQuiet())
       root.dataset.siteGlassReady = theme;
   }
   new MutationObserver(apply).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
-  for (const query of queries) query.addEventListener('change', apply);
+  for (const query of queries) matchMedia(query).addEventListener('change', apply);
+  // Reconcile on real resume/focus without polling or repainting unchanged glass.
+  const resume = () => { if (quiet() !== root.hasAttribute('data-site-glass-quiet')) apply(); };
+  window.addEventListener('focus', resume);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) resume(); });
   window.addEventListener('pageshow', apply);
   apply();
 })();

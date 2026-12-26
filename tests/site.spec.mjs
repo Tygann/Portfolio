@@ -364,26 +364,46 @@ test('public floating header transmits the actual changing backdrop with readabl
     await page.locator('#header-test-backdrop').evaluate(d=>d.remove());
     await page.screenshot({path:'.codex-previews/'+testInfo.project.name+'-translucent-'+theme+'-'+route.split('/')[1]+'.png'});
   }
-  // Higher contrast must select the real solid fallback even if a browser
-  // does not emit a JS MediaQueryList change on emulation. Test both an
-  // absent and deliberately stale optical readiness marker, not its timing.
+  // Higher contrast must select the real solid fallback. A fresh query and
+  // the browser's actual resume lifecycle are important: Firefox's dynamic
+  // emulation can leave existing MediaQueryList objects and CSS stale.
   await page.emulateMedia({contrast:'more'});
   if(await page.evaluate(()=>matchMedia('(prefers-contrast: more)').matches)){
-    const naturalMarker=await page.locator('html').getAttribute('data-site-glass-ready');
-    console.log('Higher contrast marker after emulation',testInfo.project.name,naturalMarker);
-    await page.evaluate(()=>{const d=document.createElement('div');d.id='header-test-backdrop';d.style.cssText='position:fixed;inset:0;background:#00c6ec;z-index:9;pointer-events:none';document.body.append(d)});
-    for(const marker of ['dark',null]){
-      await page.evaluate(value=>{if(value)document.documentElement.dataset.siteGlassReady=value;else delete document.documentElement.dataset.siteGlassReady},marker);
-      await expect.poll(()=>page.locator('.nav-inner').evaluate(e=>({filter:getComputedStyle(e).backdropFilter||getComputedStyle(e).webkitBackdropFilter,face:getComputedStyle(e,'::before').content}))).toEqual({filter:'none',face:'none'});
-      const color=await page.locator('.nav-inner').evaluate(e=>getComputedStyle(e).backgroundColor);
-      expect(color).toMatch(/^rgb\(/);
-      await page.locator('#header-test-backdrop').evaluate(d=>d.style.background='#00c6ec');
-      const a=await capture();
-      await page.locator('#header-test-backdrop').evaluate(d=>d.style.background='#ed297b');
-      const b=await capture();
-      expect(a.middle).toEqual(b.middle);
-      for(const rgb of [...a.nearLabel,...b.nearLabel]) expect(contrast(a.bounds.fg,rgb)).toBeGreaterThanOrEqual(4.5);
-    }
-    await page.locator('#header-test-backdrop').evaluate(d=>d.remove());
+    const fallback=async()=>{
+      await expect(page.locator('html')).toHaveAttribute('data-site-glass-quiet','');
+      await expect(page.locator('html')).not.toHaveAttribute('data-site-glass-ready',/./);
+      await page.evaluate(()=>{const d=document.createElement('div');d.id='header-test-backdrop';d.style.cssText='position:fixed;inset:0;background:#00c6ec;z-index:9;pointer-events:none';document.body.append(d)});
+      for(const marker of ['dark',null]){
+        await page.evaluate(value=>{if(value)document.documentElement.dataset.siteGlassReady=value;else delete document.documentElement.dataset.siteGlassReady},marker);
+        await expect.poll(()=>page.locator('.nav-inner').evaluate(e=>({filter:getComputedStyle(e).backdropFilter||getComputedStyle(e).webkitBackdropFilter,face:getComputedStyle(e,'::before').content}))).toEqual({filter:'none',face:'none'});
+        const color=await page.locator('.nav-inner').evaluate(e=>getComputedStyle(e).backgroundColor);
+        expect(color).toMatch(/^rgb\(/);
+        await page.locator('#header-test-backdrop').evaluate(d=>d.style.background='#00c6ec');
+        const a=await capture();
+        await page.locator('#header-test-backdrop').evaluate(d=>d.style.background='#ed297b');
+        const b=await capture();
+        expect(a.middle).toEqual(b.middle);
+        for(const rgb of [...a.nearLabel,...b.nearLabel]) expect(contrast(a.bounds.fg,rgb)).toBeGreaterThanOrEqual(4.5);
+      }
+      await page.locator('#header-test-backdrop').evaluate(d=>d.remove());
+    };
+    // Test a resumed page whose existing media-query state may be stale.
+    // Do not mutate the preference marker; the production focus handler
+    // must read fresh system preference values and set it itself.
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await fallback();
+    // Test a genuine initial navigation with the preference already set.
+    await page.reload();
+    await page.evaluate(()=>scrollTo({top:650,behavior:'instant'}));
+    await expect(page.locator('.nav')).toHaveClass(/nav-floating/);
+    await fallback();
+    // The ordinary optical face returns after leaving the quiet preference.
+    await page.emulateMedia({contrast:'no-preference'});
+    await page.reload();
+    await page.evaluate(()=>scrollTo({top:650,behavior:'instant'}));
+    await expect(page.locator('.nav')).toHaveClass(/nav-floating/);
+    await expect.poll(()=>page.locator('html').evaluate(e=>e.hasAttribute('data-site-glass-quiet'))).toBe(false);
+    await expect.poll(()=>page.locator('html').getAttribute('data-site-glass-ready')).toBe('dark');
+    expect((await capture()).bounds.filter).toContain('blur');
   }
 });

@@ -282,7 +282,7 @@ test('baked glass surfaces preserve public actions, header geometry, and fallbac
     }
   }
   expect(foreign).toEqual([]);
-  await page.route('**/icons/glass/v1/*.webp',route=>route.abort());
+  await page.route(/\/icons\/glass\/v1\/[^/]+\.webp(?:\?.*)?$/,route=>route.abort());
   await page.goto('/renfo/');
   await page.evaluate(() => scrollTo(0,650));
   await expect(page.locator('.nav')).toHaveClass(/nav-floating/);
@@ -405,5 +405,75 @@ test('public floating header transmits the actual changing backdrop with readabl
     await expect.poll(()=>page.locator('html').evaluate(e=>e.hasAttribute('data-site-glass-quiet'))).toBe(false);
     await expect.poll(()=>page.locator('html').getAttribute('data-site-glass-ready')).toBe('dark');
     expect((await capture()).bounds.filter).toContain('blur');
+  }
+});
+
+
+test('public primary actions render genuine tinted optical depth and readable labels', async ({ page, browser }, testInfo) => {
+  test.setTimeout(120000);
+  const lum=rgb=>rgb.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);
+  const contrast=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+  const materialRequests=[];const track=r=>{const u=new URL(r.url());if(/\/icons\/glass\/v1\/(?:light|dark)-primary-.*\.webp$/.test(u.pathname))materialRequests.push(u);};page.on('request',track);
+  const surfaces=[['/','article.accent-renfo .button','primary-renfo'],['/','article.accent-homestead .button','primary-homestead'],['/','article.accent-iwatch .button','primary-iwatch'],['/','article.accent-reeve .button','primary-reeve'],['/','article.accent-dishfork .button','primary-dishfork'],['/','#contact .button','primary-brand'],...['renfo','homestead','iwatch'].flatMap(app=>[[`/${app}/`,'.button','primary-app-'+app],[`/${app}/`,'.nav-links > .pill','primary-app-'+app]])];
+  for(const theme of ['light','dark'])for(const [width,dpr] of [[1440,1],[390,1],[390,2]]){
+    const mobile=dpr===2?await browser.newContext({baseURL:testInfo.project.use.baseURL,viewport:{width,height:900},deviceScaleFactor:dpr}):null;
+    const p=mobile?await mobile.newPage():page;
+    if(mobile)p.on('request',track);
+    try{
+    await p.emulateMedia({colorScheme:theme,reducedMotion:'reduce'});
+    await p.setViewportSize({width,height:900});
+    let route=null;
+    for(const [path,selector,material] of surfaces){
+      if(path!==route){await p.goto(path);await expect.poll(()=>p.locator('html').getAttribute('data-site-glass-ready')).toBe(theme);route=path;}
+      const el=p.locator(selector).first();await el.scrollIntoViewIfNeeded();
+      const actual=await el.evaluate(e=>({href:e.getAttribute('href'),color:getComputedStyle(e).color.match(/[0-9.]+/g).slice(0,3).map(Number),image:getComputedStyle(e,'::after').borderImageSource,shadow:getComputedStyle(e).boxShadow,old:e.getAttribute('style')}));
+      expect(actual.href).toBeTruthy();expect(actual.image).toContain(`${theme}-${material}.webp?v=2`);expect(actual.shadow).toBe('none');
+      // Temporarily hide only glyph paint, retaining geometry and actual CSS
+      // optical face. Sample the real browser's label-safe region and rim.
+      let data,info;try{await el.evaluate(e=>e.style.setProperty('color','transparent','important'));({data,info}=await sharp(await el.screenshot({animations:'disabled'})).removeAlpha().raw().toBuffer({resolveWithObject:true}));}finally{await el.evaluate((e,style)=>{if(style===null)e.removeAttribute('style');else e.setAttribute('style',style)},actual.old);}
+      const pixel=(x,y)=>[...data.subarray((y*info.width+x)*info.channels,(y*info.width+x)*info.channels+3)];
+      const mid=Math.floor(info.width/2),cy=Math.floor(info.height/2);
+      const values=[];for(let y=cy-5*dpr;y<=cy+5*dpr;y++)for(let x=mid-5*dpr;x<=mid+5*dpr;x++)values.push(pixel(x,y));
+      const body=values.reduce((a,v)=>a+lum(v),0)/values.length;
+      let rim=0;for(let y=0;y<6*dpr;y++){const row=[];for(let x=mid-5*dpr;x<=mid+5*dpr;x++)row.push(lum(pixel(x,y)));rim=Math.max(rim,row.reduce((a,v)=>a+v,0)/row.length);}
+      const depth=(rim+.05)/(body+.05),minimum=Math.min(...values.map(v=>contrast(actual.color,v)));
+      console.log('Primary optical paint',JSON.stringify({theme,width,dpr,material,selector,depth,minContrast:minimum}));
+      expect(depth,`${theme} ${width} dpr${dpr} ${material} actual visible rim`).toBeGreaterThanOrEqual(theme==='dark'?1.25:1.5);
+      expect(minimum,`${theme} ${width} dpr${dpr} ${material} label contrast`).toBeGreaterThanOrEqual(4.5);
+    }
+    }finally{if(mobile)await mobile.close();}
+  }
+  expect(new Set(materialRequests.map(u=>u.pathname)).size).toBe(18);
+  expect(materialRequests.every(u=>u.search==='?v=2'),'preload and CSS must both bypass stale original primary assets').toBe(true);
+});
+
+test('app marketing header has proportional controls in normal and floating states', async ({ page }) => {
+  test.setTimeout(120000);
+  for(const theme of ['light','dark'])for(const route of ['/renfo/','/homestead/','/iwatch/']){
+    await page.emulateMedia({colorScheme:theme,reducedMotion:'reduce'});
+    await page.goto(route);await expect.poll(()=>page.locator('html').getAttribute('data-site-glass-ready')).toBe(theme);
+    for(const [width,height] of [[1440,900],[390,900],[320,900],[844,390]]){
+      await page.setViewportSize({width,height});
+      let originalHeight;
+      for(const floating of [false,true]){
+        await page.evaluate(y=>scrollTo(0,y),floating?650:0);
+        if(floating)await expect(page.locator('.nav')).toHaveClass(/nav-floating/);else await expect(page.locator('.nav')).not.toHaveClass(/nav-floating/);
+        const geometry=await page.locator('.nav-inner').evaluate(h=>{const box=e=>{const r=e.getBoundingClientRect();return {h:r.height,w:r.width,cY:r.top+r.height/2,left:r.left,right:r.right}};const brand=h.querySelector('.nav-name .tile'),name=h.querySelector('.nav-name'),appearance=h.querySelector('.appearance-trigger'),action=h.querySelector('.nav-links > .pill');return {host:box(h),brand:box(brand),name:box(name),appearance:box(appearance),action:box(action),appearanceFace:getComputedStyle(appearance,'::before').content,actionHref:action.getAttribute('href'),filter:getComputedStyle(h).backdropFilter};});
+        expect(geometry.action.h,`${route} ${theme} ${width}px App Store visible height`).toBeGreaterThanOrEqual(44);
+        expect(geometry.appearance.h).toBeCloseTo(geometry.action.h,0);
+        expect(geometry.appearance.w).toBeCloseTo(geometry.appearance.h,0);
+        expect(geometry.brand.h/geometry.action.h).toBeGreaterThanOrEqual(.75);
+        expect(geometry.brand.h/geometry.action.h).toBeLessThanOrEqual(.85);
+        expect(geometry.brand.w).toBeCloseTo(geometry.brand.h,0);
+        expect(geometry.name.h).toBeGreaterThanOrEqual(44);
+        for(const target of [geometry.brand,geometry.appearance,geometry.action])expect(Math.abs(target.cY-geometry.host.cY)).toBeLessThan(1.1);
+        expect(geometry.appearance.right).toBeLessThanOrEqual(geometry.action.left);
+        expect(geometry.name.right).toBeLessThanOrEqual(geometry.appearance.left);
+        expect(geometry.actionHref).toContain('https://apps.apple.com/');
+        if(!floating){originalHeight=geometry.host.h;expect(geometry.appearanceFace).not.toBe('none');}
+        else{expect(geometry.host.h).toBeCloseTo(originalHeight,0);expect(geometry.appearanceFace).toBe('none');expect(geometry.filter).toContain('blur');}
+        expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
+      }
+    }
   }
 });

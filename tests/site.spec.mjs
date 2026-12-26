@@ -201,3 +201,86 @@ for(const width of [390,1440]) for(const system of ['light','dark']) test(`owned
         await expect(page.locator('html')).toHaveAttribute('data-theme',system);
       }
 });
+
+test('baked glass surfaces preserve public actions, header geometry, and fallback', async ({ page }, testInfo) => {
+  test.setTimeout(120000);
+  const foreign = [];
+  page.on('request', r => { if (!r.url().startsWith('http://127.0.0.1:8766/')) foreign.push(r.url()); });
+  const ready = () => expect.poll(() => page.locator('html').evaluate(el => el.dataset.siteGlassReady === el.dataset.theme)).toBe(true);
+  const paint = (locator, pseudo) => locator.evaluate((el, p) => ({
+    bg: getComputedStyle(el).backgroundColor,
+    image: getComputedStyle(el,p).borderImageSource,
+    clip: getComputedStyle(el,p).clipPath,
+    backingClip: getComputedStyle(el).backgroundClip,
+    pointer: getComputedStyle(el,p).pointerEvents,
+    shadow: getComputedStyle(el).boxShadow,
+    filter: getComputedStyle(el).backdropFilter,
+  }), pseudo);
+  for (const theme of ['light','dark']) {
+    await page.emulateMedia({ colorScheme: theme });
+    for (const route of ['/', '/renfo/', '/homestead/', '/iwatch/']) {
+      await page.goto(route);
+      await ready();
+      for (const width of [1440,390,320,844]) {
+        await page.setViewportSize({ width, height: width===844?390:900 });
+        const action=page.locator('.nav-links > .pill').first();
+        await page.evaluate(() => scrollTo(0,0));
+        await expect(page.locator('.nav')).not.toHaveClass(/nav-floating/);
+        const appearance=page.getByRole('button',{name:'Appearance',exact:true});
+        expect(await appearance.evaluate(e=>getComputedStyle(e,'::before').backgroundImage)).toContain(theme+'-circle.webp');
+        if(route==='/'&&width<=760){
+          const navigation=page.getByRole('button',{name:'Navigation',exact:true});
+          expect(await navigation.evaluate(e=>getComputedStyle(e,'::before').backgroundImage)).toContain(theme+'-circle.webp');
+        }
+        if (route !== '/') {
+          const left=await page.locator('.nav-name').evaluate(el => el.getBoundingClientRect().left);
+          await page.evaluate(() => scrollTo(0, 650));
+          await expect(page.locator('.nav')).toHaveClass(/nav-floating/);
+          const header=await paint(page.locator('.nav-inner'),'::before');
+          expect(header.bg).toBe('rgba(0, 0, 0, 0)');
+          expect(header.image).toContain(theme+'-header-'+route.split('/')[1]+'.webp');
+          expect(header.clip).toContain('round');
+          expect(header.pointer).toBe('none');
+          expect(header.shadow).toBe('none');
+          expect(header.filter).toBe('none');
+          expect(await appearance.evaluate(e=>getComputedStyle(e,'::before').content)).toBe('none');
+          expect(await page.locator('.nav-name').evaluate(el => el.getBoundingClientRect().left)).toBeCloseTo(left,0);
+        }
+        for (const el of await page.locator('.button,.professional-pill,.nav-links > .pill').all()) {
+          if (!(await el.isVisible())) continue;
+          const p=await paint(el,'::after');
+          expect(p.bg).not.toBe('rgba(0, 0, 0, 0)');
+          expect(p.backingClip).toBe('content-box');
+          expect(p.image).toContain('/icons/glass/v1/'+theme+'-');
+          expect(p.pointer).toBe('none');
+          expect(p.shadow).toBe('none');
+          expect(await el.getAttribute('href')).toBeTruthy();
+        }
+        // Layout after rapid landscape/portrait transitions is asynchronous.
+        // Require the settled viewport's exact width, with diagnostics on failure.
+        await expect.poll(() => page.evaluate(() => ({
+          width: innerWidth, overflow: Math.max(0,document.documentElement.scrollWidth-innerWidth)
+        })).then(x=>x.overflow), {message:route+' '+theme+' '+width+'px must not overflow after resize'}).toBe(0);
+        expect(await page.locator('canvas').count()).toBe(0);
+        if(width===1440||width===390) {
+          await page.screenshot({path:'.codex-previews/'+testInfo.project.name+'-glass-'+theme+'-'+(route.split('/')[1]||'portfolio')+'-'+width+'.png'});
+          if(route==='/') {
+            await page.locator('.professional-links').scrollIntoViewIfNeeded();
+            await page.screenshot({path:'.codex-previews/'+testInfo.project.name+'-glass-'+theme+'-professional-'+width+'.png'});
+          }
+        }
+      }
+    }
+  }
+  expect(foreign).toEqual([]);
+  await page.route('**/icons/glass/v1/*.webp',route=>route.abort());
+  await page.goto('/renfo/');
+  await page.evaluate(() => scrollTo(0,650));
+  await expect(page.locator('.nav')).toHaveClass(/nav-floating/);
+  await expect(page.locator('html')).not.toHaveAttribute('data-site-glass-ready',/./);
+  const fallback=await paint(page.locator('.nav-inner'),'::before');
+  expect(fallback.bg).not.toBe('rgba(0, 0, 0, 0)');
+  expect(fallback.image).toBe('none');
+  await page.locator('.nav-links > .pill').focus();
+  await expect(page.locator('.nav-links > .pill')).toBeFocused();
+});

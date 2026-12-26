@@ -114,3 +114,33 @@ test('owned app icon variants are generated from current source and all static i
     }
   }
 });
+
+test('public baked glass assets match the reviewed lossless source manifest', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { createHash } = await import('node:crypto');
+  const { default: sharp } = await import('sharp');
+  const manifest = JSON.parse(readFileSync('scripts/marketing-glass/manifest.json','utf8'));
+  const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+  assert.equal(manifest.schemaVersion,1);
+  assert.equal(manifest.entries.length,28);
+  for (const e of manifest.entries) {
+    const path = e.output.path.split('/').at(-1);
+    const bytes=readFileSync('dist/icons/glass/v1/'+path);
+    assert.equal(digest(bytes),e.output.sha256);
+    const {data,info}=await sharp(bytes).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+    assert.equal(digest(data),e.output.pixelSha256);
+    // Check actual reviewed label-safe pixels against the existing semantic text
+    // colors, in addition to the browser's unmodified full WCAG axe sweep.
+    const dark=e.theme==='dark';
+    const darkFg={'primary-brand':'172536','primary-iwatch':'021A33','primary-homestead':'0A2A55','primary-renfo':'2A1F02','primary-reeve':'011C24','primary-dishfork':'201C19','primary-app-renfo':'321416','primary-app-homestead':'0B2545','primary-app-iwatch':'102A4C','header-renfo':'FFF4DF','header-homestead':'EEF4FF','header-iwatch':'FAF6EF'};
+    const lightFg={'header-renfo':'321416','header-homestead':'17263D','header-iwatch':'152640'};
+    const fg=e.shape.startsWith('primary-')?(dark?darkFg[e.shape]:'FFFFFF'):dark?(darkFg[e.shape]||'F5F4F0'):(lightFg[e.shape]||'22252A');
+    const lum=rgb=>rgb.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);
+    const foreground=lum([...Buffer.from(fg,'hex')]);
+    if(e.shape!=='circle')for(let y=20;y<info.height-20;y++)for(let x=44;x<info.width-44;x++){
+      const i=(y*info.width+x)*4, backdrop=lum([...data.subarray(i,i+3)]);
+      assert.equal(data[i+3],255,'label-safe plate is opaque: '+path);
+      assert.ok((Math.max(foreground,backdrop)+.05)/(Math.min(foreground,backdrop)+.05)>=4.5,'actual optical label contrast: '+path);
+    }
+  }
+});

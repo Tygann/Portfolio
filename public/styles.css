@@ -1019,3 +1019,50 @@ html:has(.app-site) { scroll-padding-top: 92px; }
   .professional-pill picture { display: none; }
   .professional-pill .brand-label { display: inline; font-size: 1.125rem; font-weight: 600; }
 }
+
+
+/* Genuine offline-baked, lossless material; see scripts/marketing-glass.
+   No live backdrop reads, no extra border/shadow over the optical surface.
+   Only actual controls and the detached app header opt in. */
+:root[data-theme="light"]{--site-glass-circle:url('/icons/glass/v1/light-circle.webp');--site-glass-primary:url('/icons/glass/v1/light-primary-brand.webp');--site-glass-professional:url('/icons/glass/v1/light-professional.webp')}
+:root[data-theme="light"] .accent-iwatch{--site-glass-primary:url('/icons/glass/v1/light-primary-iwatch.webp')}
+:root[data-theme="light"] .accent-homestead{--site-glass-primary:url('/icons/glass/v1/light-primary-homestead.webp')}
+:root[data-theme="light"] .accent-renfo{--site-glass-primary:url('/icons/glass/v1/light-primary-renfo.webp')}
+:root[data-theme="light"] .accent-reeve{--site-glass-primary:url('/icons/glass/v1/light-primary-reeve.webp')}
+:root[data-theme="light"] .accent-dishfork{--site-glass-primary:url('/icons/glass/v1/light-primary-dishfork.webp')}
+:root[data-theme="light"] .theme-iwatch{--site-glass-primary:url('/icons/glass/v1/light-primary-app-iwatch.webp');--site-glass-header:url('/icons/glass/v1/light-header-iwatch.webp')}
+:root[data-theme="light"] .theme-homestead{--site-glass-primary:url('/icons/glass/v1/light-primary-app-homestead.webp');--site-glass-header:url('/icons/glass/v1/light-header-homestead.webp')}
+:root[data-theme="light"] .theme-renfo{--site-glass-primary:url('/icons/glass/v1/light-primary-app-renfo.webp');--site-glass-header:url('/icons/glass/v1/light-header-renfo.webp')}
+:root[data-theme="dark"]{--site-glass-circle:url('/icons/glass/v1/dark-circle.webp');--site-glass-primary:url('/icons/glass/v1/dark-primary-brand.webp');--site-glass-professional:url('/icons/glass/v1/dark-professional.webp')}
+:root[data-theme="dark"] .accent-iwatch{--site-glass-primary:url('/icons/glass/v1/dark-primary-iwatch.webp')}
+:root[data-theme="dark"] .accent-homestead{--site-glass-primary:url('/icons/glass/v1/dark-primary-homestead.webp')}
+:root[data-theme="dark"] .accent-renfo{--site-glass-primary:url('/icons/glass/v1/dark-primary-renfo.webp')}
+:root[data-theme="dark"] .accent-reeve{--site-glass-primary:url('/icons/glass/v1/dark-primary-reeve.webp')}
+:root[data-theme="dark"] .accent-dishfork{--site-glass-primary:url('/icons/glass/v1/dark-primary-dishfork.webp')}
+:root[data-theme="dark"] .theme-iwatch{--site-glass-primary:url('/icons/glass/v1/dark-primary-app-iwatch.webp');--site-glass-header:url('/icons/glass/v1/dark-header-iwatch.webp')}
+:root[data-theme="dark"] .theme-homestead{--site-glass-primary:url('/icons/glass/v1/dark-primary-app-homestead.webp');--site-glass-header:url('/icons/glass/v1/dark-header-homestead.webp')}
+:root[data-theme="dark"] .theme-renfo{--site-glass-primary:url('/icons/glass/v1/dark-primary-app-renfo.webp');--site-glass-header:url('/icons/glass/v1/dark-header-renfo.webp')}
+@supports (border-image-slice: fill 1) {
+:root:is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) :where(.button,.professional-pill,.nav-links > .pill){position:relative;isolation:isolate;background:var(--button)!important;background-clip:content-box!important;border-color:transparent!important;box-shadow:none!important;transition-property:transform,filter}
+:root:is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .professional-pill{background:var(--professional-surface)!important;background-clip:content-box!important}
+:root:is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) :where(.button,.professional-pill,.nav-links > .pill)::after{content:"";position:absolute;inset:-1px;pointer-events:none;z-index:-1;border:solid transparent;border-width:16px 22px;border-image:var(--site-glass-primary) 32 44 fill stretch;clip-path:inset(0 round 980px)}
+:root:is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .professional-pill::after{border-image-source:var(--site-glass-professional)}
+:root:is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .nav-links > .pill::after{border-width:12px 16px}
+:root:is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .app-site .nav-floating .nav-inner{isolation:isolate;background:none!important;border-color:transparent!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;transition-property:transform,border-radius}
+:root:is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .app-site .nav-floating .nav-inner::before{content:"";position:absolute;inset:-1px;pointer-events:none;z-index:-1;border:solid transparent;border-width:20px 24px;border-image:var(--site-glass-header) 40 48 fill stretch;clip-path:inset(0 round 24px)}
+}
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active) {
+:root:is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) :where(.button,.professional-pill,.nav-links > .pill)::after,:root:is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .app-site .nav-floating .nav-inner::before{content:none!important}
+:root:is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) :where(.button,.nav-links > .pill){background:var(--button)!important;background-clip:border-box!important;border-color:var(--on-button)!important}
+:root:is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .professional-pill{background:var(--professional-surface)!important;background-clip:border-box!important;border-color:var(--professional-foreground)!important}
+:root:is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .app-site .nav-floating .nav-inner{background:var(--bg)!important;border-color:var(--text-2)!important}
+}
+
+/* Standalone header icon controls, not links or controls within a glass header. */
+@supports (border-image-slice: fill 1) {
+:root:is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .nav:not(.nav-floating) :where(.appearance-trigger,.navigation-toggle){position:relative;isolation:isolate;background:none!important;box-shadow:none!important;border-color:transparent!important;transition-property:transform,filter}
+:root:is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .nav:not(.nav-floating) :where(.appearance-trigger,.navigation-toggle)::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--site-glass-circle) center/100% 100% no-repeat;clip-path:circle(50%)}
+}
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active) {
+:root:is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) .nav:not(.nav-floating) :where(.appearance-trigger,.navigation-toggle)::before{content:none!important}
+}

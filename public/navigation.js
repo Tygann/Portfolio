@@ -100,3 +100,47 @@
     if (!motion.matches) memoji.classList.remove('is-greeting');
   });
 })();
+
+// Fixed, locally baked optical faces. Fallback buttons stay usable when a
+// theme asset fails, JS is disabled, or greater contrast is requested.
+(() => {
+  const root = document.documentElement;
+  const body = document.body;
+  const names = new Set(['circle']);
+  const app = ['renfo', 'homestead', 'iwatch'].find(name => body.classList.contains('theme-' + name));
+  if (app) {
+    names.add('primary-app-' + app);
+    if (body.classList.contains('app-site')) names.add('header-' + app);
+  } else {
+    names.add('primary-brand');
+    for (const name of ['renfo', 'homestead', 'iwatch', 'reeve', 'dishfork'])
+      if (document.querySelector('.accent-' + name + ' .button')) names.add('primary-' + name);
+    if (document.querySelector('.professional-pill')) names.add('professional');
+  }
+  const queries = ['(prefers-reduced-transparency: reduce)', '(prefers-contrast: more)', '(forced-colors: active)'].map(q => matchMedia(q));
+  const quiet = () => queries.some(q => q.matches);
+  const scheme = () => root.dataset.theme === 'dark' ? 'dark' : 'light';
+  const loading = new Map();
+  let revision = 0;
+  function preload(theme) {
+    if (loading.has(theme)) return loading.get(theme);
+    const promise = Promise.all([...names].map(name => {
+      const img = new Image();
+      img.src = '/icons/glass/v1/' + theme + '-' + name + '.webp';
+      return img.decode().then(() => img);
+    })).catch(() => null);
+    loading.set(theme, promise);
+    return promise;
+  }
+  async function apply() {
+    const rev = ++revision, theme = scheme();
+    delete root.dataset.siteGlassReady;
+    if (quiet() || !CSS.supports('border-image-slice', 'fill 1')) return;
+    if (await preload(theme) && rev === revision && scheme() === theme && !quiet())
+      root.dataset.siteGlassReady = theme;
+  }
+  new MutationObserver(apply).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  for (const query of queries) query.addEventListener('change', apply);
+  window.addEventListener('pageshow', apply);
+  apply();
+})();

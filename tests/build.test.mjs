@@ -134,7 +134,7 @@ test('public baked glass assets match the reviewed lossless source manifest', as
     const dark=e.theme==='dark';
     const darkFg={'primary-brand':'172536','primary-iwatch':'021A33','primary-homestead':'0A2A55','primary-renfo':'2A1F02','primary-reeve':'011C24','primary-dishfork':'201C19','primary-app-renfo':'321416','primary-app-homestead':'0B2545','primary-app-iwatch':'102A4C','header-renfo':'FFF4DF','header-homestead':'EEF4FF','header-iwatch':'FAF6EF'};
     const lightFg={'header-renfo':'321416','header-homestead':'17263D','header-iwatch':'152640'};
-    const fg=e.shape.startsWith('primary-')?(dark?darkFg[e.shape]:'FFFFFF'):dark?(darkFg[e.shape]||'F5F4F0'):(lightFg[e.shape]||'22252A');
+    const fg=e.shape.startsWith('primary-')?'FFFFFF':dark?(darkFg[e.shape]||'F5F4F0'):(lightFg[e.shape]||'22252A');
     const lum=rgb=>rgb.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);
     const foreground=lum([...Buffer.from(fg,'hex')]);
     if(e.shape.startsWith('primary-')){
@@ -144,6 +144,11 @@ test('public baked glass assets match the reviewed lossless source manifest', as
       if(dark)assert.equal(e.sourceTexture.sheen,.36,'actual shader dark sheen calibrated for desktop rasterization: '+path);
       const at=y=>[...data.subarray((y*info.width+Math.floor(info.width/2))*4,(y*info.width+Math.floor(info.width/2))*4+4)];
       const edge=at(0),body=at(Math.floor(info.height/2));
+      const [r,g,b]=body;
+      if(dark&&e.region.includes('renfo'))assert.ok(r>g&&g>b,'preserve dark Renfo gold hue '+path);
+      else if(e.region.includes('dishfork')||(!dark&&e.region.includes('renfo')))assert.ok(r>g&&r>b,'preserve warm semantic hue '+path);
+      else if(e.region.includes('reeve'))assert.ok(g>r&&b>r,'preserve teal semantic hue '+path);
+      else assert.ok(b>r&&b>=g,'preserve blue semantic hue '+path);
       const background=e.region==='primary-app-renfo'?(dark?[28,9,11]:[252,248,240]):e.region==='primary-app-homestead'?(dark?[11,21,38]:[245,248,253]):e.region==='primary-app-iwatch'?(dark?[12,22,40]:[247,249,253]):dark?[25,26,28]:[248,247,244];
       const rim=edge.slice(0,3).map((v,i)=>v*edge[3]/255+background[i]*(1-edge[3]/255));
       assert.ok((lum(rim)+.05)/(lum(body.slice(0,3))+.05)>=(dark?1.5:1.8),'visible genuine directional rim on actual theme: '+path);

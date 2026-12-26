@@ -10,7 +10,11 @@ import {readFileSync} from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
 const id='a'.repeat(64), digest='b'.repeat(64);
-async function assertMainControlSizes(page){const controls=await page.locator('#apps a,#appFilterButton,#capture,#moreButton,#batches .footer button').evaluateAll(els=>els.filter(e=>e.getBoundingClientRect().height>0).map(e=>({label:e.textContent.trim()||e.getAttribute('aria-label'),h:e.getBoundingClientRect().height,w:e.getBoundingClientRect().width,font:getComputedStyle(e).fontSize,pad:getComputedStyle(e).paddingBlockStart,scrollWidth:e.scrollWidth,clientWidth:e.clientWidth,scrollHeight:e.scrollHeight,clientHeight:e.clientHeight})));assert.ok(controls.length>=5);for(const c of controls){assert.equal(c.h,44,c.label+' height');assert.equal(c.font,'15px',c.label+' font');assert.ok(c.scrollWidth<=c.clientWidth+1&&c.scrollHeight<=c.clientHeight+1,c.label+' content fits');if(c.label==='More Actions'){assert.equal(c.w,44);assert.equal(c.pad,'0px')}else assert.equal(c.pad,'8px',c.label+' vertical padding')}}
+async function assertMainControlSizes(page){
+ // The browser updates CSS media queries before JS's matchMedia change handler.
+ // Wait for the app's responsive selection state, not an arbitrary delay.
+ await page.waitForFunction(()=>{const nav=document.getElementById('apps'),compact=matchMedia('(max-width:680px)').matches;return nav.dataset.compact===String(compact)&&nav.querySelector('[data-app=all] > span:not(.filter-check)').textContent===(compact?'All Apps':'All')});
+ const controls=await page.locator('#apps a,#appFilterButton,#capture,#moreButton,#batches .footer button').evaluateAll(els=>els.filter(e=>e.getBoundingClientRect().height>0).map(e=>({label:e.textContent.trim()||e.getAttribute('aria-label'),h:e.getBoundingClientRect().height,w:e.getBoundingClientRect().width,font:getComputedStyle(e).fontSize,pad:getComputedStyle(e).paddingBlockStart,scrollWidth:e.scrollWidth,clientWidth:e.clientWidth,scrollHeight:e.scrollHeight,clientHeight:e.clientHeight})));assert.ok(controls.length>=5);for(const c of controls){assert.equal(c.h,44,c.label+' height');assert.equal(c.font,'15px',c.label+' font');assert.ok(c.scrollWidth<=c.clientWidth+1&&c.scrollHeight<=c.clientHeight+1,c.label+' content fits');if(c.label==='More Actions'){assert.equal(c.w,44);assert.equal(c.pad,'0px')}else assert.equal(c.pad,'8px',c.label+' vertical padding')}}
 
 async function markPixels(page,url){return page.evaluate(async path=>{const img=new Image();img.src=path;document.body.append(img);await img.decode();await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));const canvas=document.createElement('canvas');canvas.width=96;canvas.height=96;const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0,96,96);img.remove();const data=ctx.getImageData(0,0,96,96).data,colors={blue:0,pale:0,transparent:0};for(let i=0;i<data.length;i+=4){const [r,g,b,a]=data.slice(i,i+4);if(a===0)colors.transparent++;if(a>240&&Math.abs(r-52)<=1&&Math.abs(g-95)<=1&&Math.abs(b-145)<=1)colors.blue++;if(a>240&&Math.abs(r-172)<=1&&Math.abs(g-200)<=1&&Math.abs(b-234)<=1)colors.pale++}return colors},url)}
 
@@ -73,6 +77,24 @@ test('desktop and mobile: choose and confirm a destination directly',async()=>{
  const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[],assetRequests=new Map();page.on('request',r=>{const u=new URL(r.url());if(u.pathname.startsWith('/api/assets/'))assetRequests.set(u.pathname,(assetRequests.get(u.pathname)||0)+1)});page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  const foreignRequests=[];page.on('request',r=>{if(new URL(r.url()).origin!=='http://127.0.0.1:'+server.address().port)foreignRequests.push(r.url())});
  await page.addInitScript(()=>{window.__materialCanvasCalls=0;const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(...args){window.__materialCanvasCalls++;return original.apply(this,args)}});
+ // Controlled test-only scheduling: prove CSS can update before the responsive
+ // client callback, so size assertions must wait for the genuine toolbar state.
+ await page.addInitScript(()=>{
+  window.__holdAppFilterResize=false;window.__heldFilterResize=[];
+  const original=window.matchMedia.bind(window);
+  window.matchMedia=query=>{
+   const result=original(query);
+   if(query==='(max-width:680px)'){
+    const add=result.addEventListener.bind(result);
+    result.addEventListener=(type,listener,options)=>add(type,type==='change'?event=>{
+     if(window.__holdAppFilterResize)window.__heldFilterResize.push(()=>listener.call(result,event));
+     else listener.call(result,event);
+    }:listener,options);
+   }
+   return result;
+  };
+ });
+
  await page.goto('http://127.0.0.1:'+server.address().port);await page.locator('article.card').getByRole('heading',{name:'iWatch',exact:true}).first().waitFor();await page.locator('article.card').getByRole('heading',{name:'Homestead',exact:true}).waitFor();await page.locator('article.card').getByRole('heading',{name:'Renfo',exact:true}).waitFor();
  const fallback=await browser.newPage({viewport:{width:390,height:844}});
  try{
@@ -505,7 +527,18 @@ assert.equal(await allIw.getByRole('button',{name:'Approve Batch'}).count(),0);
  const approvedId=await approved.getAttribute('data-batch-id'),manifest=map.get('studio/batches/homestead/'+approvedId+'/manifest.json'),approvedSha=Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(manifest))).toString('hex');
  page.removeAllListeners('dialog');let confirmationText='';page.once('dialog',async d=>{confirmationText=d.message();await d.dismiss()});await approved.getByRole('button',{name:'Update',exact:true}).click();await approved.getByRole('button',{name:'Website',exact:true}).click();assert.match(confirmationText,/Publish.*Homestead.*live site/);assert.deepEqual(sent,[]);page.on('dialog',d=>d.accept());
  await approved.getByRole('button',{name:'Update',exact:true}).click();await approved.getByRole('button',{name:'Website',exact:true}).click();await page.locator('#batches[aria-busy=false]').waitFor();assert.deepEqual(sent,[{app:'homestead',action:'website',batchId:approvedId,manifestSha256:approvedSha,confirmation:'website'}]);await approved.getByText(/Website: a workflow request already exists/).waitFor();assert.equal(await approved.locator('.update-links button').filter({hasText:/^Website$/}).isDisabled(),true);
- env.STUDIO_APPSTORE_EXECUTE_ENABLED='true';await page.reload();await approved.locator('.status-success').waitFor();assert.equal(await approved.locator('.update-links button').filter({hasText:/^App Store$/}).isDisabled(),false);for(const width of [1280,390,320]){await page.setViewportSize({width,height:844});for(const scheme of ['light','dark']){await page.emulateMedia({colorScheme:scheme});await assertMainControlSizes(page)}assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)}await page.setViewportSize({width:390,height:844});await page.emulateMedia({colorScheme:'light'});assert.equal(await approved.getByText(/setup is still being verified/).count(),0);assert.equal(await approved.locator('.downloads .download').count(),6);
+ env.STUDIO_APPSTORE_EXECUTE_ENABLED='true';await page.reload();await approved.locator('.status-success').waitFor();assert.equal(await approved.locator('.update-links button').filter({hasText:/^App Store$/}).isDisabled(),false);// Force the exact CI breakpoint race once: from narrow reload to wide,
+ // with the existing mobile menu callback queued but not yet delivered.
+ await page.waitForFunction(()=>document.getElementById('apps').dataset.compact==='true');
+ await page.evaluate(()=>{window.__holdAppFilterResize=true});
+ await page.setViewportSize({width:1280,height:844});
+ await page.waitForFunction(()=>window.__heldFilterResize.length>0);
+ const interim=await page.locator('#apps a[data-app=all]').evaluate(e=>({compact:e.closest('nav').dataset.compact,font:getComputedStyle(e).fontSize,label:e.querySelector('span').textContent,width:innerWidth}));
+ assert.deepEqual(interim,{compact:'true',font:'14px',label:'All Apps',width:1280});
+ const sizes=assertMainControlSizes(page);
+ await page.evaluate(()=>{window.__holdAppFilterResize=false;for(const deliver of window.__heldFilterResize.splice(0))deliver()});
+ await sizes;
+ for(const width of [1280,390,320]){await page.setViewportSize({width,height:844});for(const scheme of ['light','dark']){await page.emulateMedia({colorScheme:scheme});await assertMainControlSizes(page)}assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)}await page.setViewportSize({width:390,height:844});await page.emulateMedia({colorScheme:'light'});assert.equal(await approved.getByText(/setup is still being verified/).count(),0);assert.equal(await approved.locator('.downloads .download').count(),6);
  await approved.getByRole('button',{name:'Update',exact:true}).click();const updatePanel=await approved.locator('.update-links').boundingBox(),updateBox=await update.boundingBox(),batchBox=await approved.boundingBox();assert.ok(updatePanel.x>=batchBox.x&&updatePanel.x+updatePanel.width<=batchBox.x+batchBox.width&&updatePanel.y+updatePanel.height<=updateBox.y);assert.deepEqual(await approved.locator('.update-links button').allTextContents(),['App Store','Website']);
  if(process.env.STUDIO_VISUAL_OUTPUT)await approved.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/update-menu-mobile.png'});
  await approved.getByRole('button',{name:'App Store',exact:true}).click();await page.locator('#batches[aria-busy=false]').waitFor();assert.deepEqual(sent,[{app:'homestead',action:'website',batchId:approvedId,manifestSha256:approvedSha,confirmation:'website'},{app:'homestead',action:'appstore',batchId:approvedId,manifestSha256:approvedSha,confirmation:'appstore'}]);sent.length=0;

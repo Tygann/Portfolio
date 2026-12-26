@@ -115,6 +115,7 @@ test('desktop and mobile: choose and confirm a destination directly',async()=>{
   assert.equal(await accentFallback.locator('html').getAttribute('data-accent-glass-ready'),null);
   assert.notEqual(await accentFallback.locator('#capture').evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
   assert.equal(await accentFallback.locator('#capture').evaluate(e=>getComputedStyle(e,'::before').content),'none');
+  for(const scheme of ['light','dark']){await accentFallback.emulateMedia({colorScheme:scheme});await accentFallback.waitForFunction(v=>document.documentElement.dataset.theme===v,scheme);for(const el of await accentFallback.locator('button.primary:not(:disabled)').all()){if(!await el.isVisible())continue;const p=await el.evaluate(e=>({fg:getComputedStyle(e).color,bg:getComputedStyle(e).backgroundColor}));assert.equal(p.fg,'rgb(255, 255, 255)');assert.ok(1.05/(luminance(p.bg)+.05)>=4.5,'white primary fallback contrast')}}
  }finally{await accentFallback.close()}
 
  assert.equal(await page.locator('#apps a').count(),4);
@@ -155,6 +156,23 @@ test('desktop and mobile: choose and confirm a destination directly',async()=>{
  const glassSelectors='#accountButton,.account .appearance-trigger,#moreButton,#appFilterButton,nav#apps:not([data-compact=true]) a,.gallery-toggle,.download-toggle';
  const glassState=()=>page.locator(glassSelectors).evaluateAll(els=>els.filter(e=>e.getBoundingClientRect().height>0).map(e=>{const s=getComputedStyle(e),paint=getComputedStyle(e,'::before');return {label:e.textContent||e.id||e.getAttribute('aria-label'),image:s.backgroundImage,bg:s.backgroundColor,backdrop:s.backdropFilter||s.webkitBackdropFilter,shadow:s.boxShadow,selected:e.getAttribute('aria-current')==='page',disabled:e.disabled,paint:paint.borderImageSource!=='none'?paint.borderImageSource:paint.backgroundImage,pointer:paint.pointerEvents}}));
  const awaitGlass=()=>page.waitForFunction(()=>document.documentElement.dataset.glassReady===document.documentElement.dataset.theme&&document.documentElement.dataset.accentGlassReady===document.documentElement.dataset.theme);
+ const assertPrimaryPaint=async(p,scheme,dpr)=>{
+  // Selected app labels transition from the old neutral color; measure only
+  // after the real control reaches its exact intended white foreground.
+  await p.mouse.move(0,0);await p.waitForFunction(()=>[...document.querySelectorAll('#capture,nav#apps:not([data-compact=true]) a[aria-current=page],.update-toggle')].filter(e=>e.getBoundingClientRect().height>0).every(e=>getComputedStyle(e).color==='rgb(255, 255, 255)'));
+  const controls=await p.locator('#capture,nav#apps:not([data-compact=true]) a[aria-current=page],.update-toggle').all(),seen=new Set();
+  for(const loc of controls){if(!await loc.isVisible())continue;const a=await loc.evaluate(e=>({fg:getComputedStyle(e).color,face:getComputedStyle(e,'::before').borderImageSource,disabled:e.disabled===true,opacity:Number(getComputedStyle(e).opacity),old:e.getAttribute('style'),children:[...e.children].map(c=>c.getAttribute('style')),label:e.textContent.trim(),icon:e.querySelector('.update-chevron')&&getComputedStyle(e.querySelector('.update-chevron')).stroke}));
+   assert.equal(a.fg,'rgb(255, 255, 255)','only tinted primary labels are white in either appearance');if(a.icon)assert.equal(a.icon,'rgb(255, 255, 255)','primary chevron follows foreground');
+   if(a.disabled){assert.ok(a.opacity<1,'disabled action retains muted state');continue}
+   assert.match(a.face,new RegExp(scheme+'-primary-([a-z]+)\\.webp'));seen.add(a.face.match(/primary-([a-z]+)\.webp/)[1]);
+   let data,info;try{await loc.evaluate(e=>{e.style.setProperty('color','transparent','important');for(const c of e.children)c.style.setProperty('visibility','hidden','important')});({data,info}=await sharp(await loc.screenshot({animations:'disabled'})).removeAlpha().raw().toBuffer({resolveWithObject:true}));}finally{await loc.evaluate((e,styles)=>{if(styles.old===null)e.removeAttribute('style');else e.setAttribute('style',styles.old);[...e.children].forEach((c,i)=>{const prior=styles.children[i];if(prior===null)c.removeAttribute('style');else c.setAttribute('style',prior)})},{old:a.old,children:a.children})}
+   const lum=(x,y)=>luminance('rgb('+Array.from(data.subarray((y*info.width+x)*info.channels,(y*info.width+x)*info.channels+3)).join(',')+')');const mid=Math.floor(info.width/2),cy=Math.floor(info.height/2),body=[];for(let y=cy-5*dpr;y<=cy+5*dpr;y++)for(let x=mid-5*dpr;x<=mid+5*dpr;x++)body.push(lum(x,y));const avg=body.reduce((s,v)=>s+v,0)/body.length;let rim=0;for(let y=0;y<6*dpr;y++){const row=[];for(let x=mid-5*dpr;x<=mid+5*dpr;x++)row.push(lum(x,y));rim=Math.max(rim,row.reduce((s,v)=>s+v,0)/row.length)}
+   const depth=(rim+.05)/(avg+.05),contrast=Math.min(...body.map(v=>1.05/(v+.05)));console.log('Studio primary paint',JSON.stringify({scheme,dpr,label:a.label,face:a.face,contrast,depth}));assert.ok(contrast>=4.5,'actual white primary label contrast');assert.ok(depth>=(scheme==='dark'?1.25:1.5),'actual directional rim stays visible');
+  }
+  for(const control of await p.locator('#moreButton,#appFilterButton,.download-toggle').all()){if(await control.isVisible())assert.equal(await control.evaluate(e=>getComputedStyle(e).color),scheme==='dark'?'rgb(245, 244, 240)':'rgb(34, 37, 42)','neutral controls retain appearance-aware foreground')};
+  assert.ok(seen.has('brand'),'brand primary actions rendered');return seen;
+ };
+ const assertSelectedPrimaryFamilies=async(p,scheme,dpr)=>{for(const app of ['iwatch','homestead','renfo']){await p.locator('#apps a[data-app='+app+']').click();await p.waitForFunction(slug=>document.querySelector('#apps a[aria-current=page]')?.dataset.app===slug,app);await p.locator('#batches[aria-busy=false]').waitFor();assert.ok((await assertPrimaryPaint(p,scheme,dpr)).has(app),'selected desktop filter uses its own genuine accent '+app)}await p.locator('#apps a[data-app=all]').click();await p.locator('#batches[aria-busy=false]').waitFor()};
  const assertGlass=async()=>{await awaitGlass();await page.waitForFunction(sel=>[...document.querySelectorAll(sel)].filter(e=>e.getBoundingClientRect().height>0).every(e=>e.getAttribute("aria-current")==="page"?getComputedStyle(e).backgroundColor==="rgba(0, 0, 0, 0)":getComputedStyle(e).backgroundColor==="rgba(0, 0, 0, 0)"),glassSelectors);const controls=await glassState();assert.ok(controls.length>=4);for(const c of controls){assert.equal(c.image,'none');if(c.selected){assert.equal(c.bg,'rgba(0, 0, 0, 0)',JSON.stringify(c));assert.match(c.paint,/primary-brand\.webp/);assert.equal(c.pointer,'none')}else{assert.equal(c.bg,'rgba(0, 0, 0, 0)');assert.match(c.paint,/\/ui\/glass\/(light|dark)-(pill|circle|selector|download)\.webp/);assert.equal(c.pointer,'none')}assert.equal(c.backdrop,'none');assert.equal(c.shadow,'none')}};
  for(const scheme of ['light','dark']){
   await page.emulateMedia({colorScheme:scheme});await page.waitForFunction(v=>document.documentElement.dataset.theme===v,scheme);
@@ -180,6 +198,9 @@ test('desktop and mobile: choose and confirm a destination directly',async()=>{
    // Genuine directional rim is intentionally not the old flat gradient.
    for(const rgb of [top,bottom]){const bg=luminance('rgb('+rgb.join(',')+')');assert.ok((Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05)>=4.5,sel+' enabled control remains readable on rendered material')}
   }
+  for(const width of [1280,390]){await page.setViewportSize({width,height:844});await assertGlass();await assertPrimaryPaint(page,scheme,1);if(width===1280)await assertSelectedPrimaryFamilies(page,scheme,1)}
+  const high=await browser.newPage({viewport:{width:1280,height:844},deviceScaleFactor:2,colorScheme:scheme});try{await high.goto('http://127.0.0.1:'+server.address().port);await high.locator('article.card').first().waitFor();await high.waitForFunction(()=>document.documentElement.dataset.accentGlassReady===document.documentElement.dataset.theme);await assertPrimaryPaint(high,scheme,2);await assertSelectedPrimaryFamilies(high,scheme,2);await high.setViewportSize({width:390,height:844});await high.waitForFunction(()=>document.getElementById('apps').dataset.compact==='true');await assertPrimaryPaint(high,scheme,2)}finally{await high.close()}
+  await page.setViewportSize({width:1280,height:800});
   if(process.env.STUDIO_GLASS_OUTPUT){
    await page.locator('.intro').scrollIntoViewIfNeeded();
    await page.mouse.click(3,75);
@@ -194,10 +215,12 @@ test('desktop and mobile: choose and confirm a destination directly',async()=>{
  await page.emulateMedia({colorScheme:'light',reducedMotion:'reduce'});await page.setViewportSize({width:1280,height:800});
  await assertGlass();assert.equal(await page.locator('#moreButton').evaluate(e=>getComputedStyle(e).transitionDuration),'0s');
  if(process.env.STUDIO_LAYOUT_BROWSER!=='webkit'){
-  await page.emulateMedia({contrast:'more'});await page.waitForFunction(()=>!document.documentElement.dataset.glassReady&&!document.documentElement.dataset.accentGlassReady);
-  assert.equal(await page.locator('#moreButton').evaluate(e=>getComputedStyle(e,'::before').content),'none');assert.equal(await page.locator('#capture').evaluate(e=>getComputedStyle(e,'::before').content),'none');
-  assert.notEqual(await page.locator('#moreButton').evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
-  await page.emulateMedia({contrast:'no-preference'});await awaitGlass();
+  const assertQuiet=async target=>{await target.waitForFunction(()=>matchMedia('(prefers-contrast: more)').matches&&document.documentElement.hasAttribute('data-glass-quiet'));assert.equal(await target.locator('#moreButton').evaluate(e=>getComputedStyle(e,'::before').content),'none');assert.equal(await target.locator('#capture').evaluate(e=>getComputedStyle(e,'::before').content),'none');assert.notEqual(await target.locator('#moreButton').evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');const primary=await target.locator('#capture').evaluate(e=>({fg:getComputedStyle(e).color,bg:getComputedStyle(e).backgroundColor}));assert.equal(primary.fg,'rgb(255, 255, 255)');assert.ok(1.05/(luminance(primary.bg)+.05)>=4.5,'quiet primary foreground stays legible')};
+  // Initial preference and lifecycle reconciliation are independently verified.
+  // Firefox's emulated contrast can omit change events until focus (real resume).
+  const quietPage=await browser.newPage({contrast:'more',colorScheme:'dark'});try{await quietPage.goto('http://127.0.0.1:'+server.address().port);await quietPage.locator('#batches[aria-busy=false]').waitFor();await assertQuiet(quietPage)}finally{await quietPage.close()}
+  await page.emulateMedia({contrast:'more'});await page.evaluate(()=>dispatchEvent(new Event('focus')));await assertQuiet(page);
+  await page.emulateMedia({contrast:'no-preference'});await page.evaluate(()=>dispatchEvent(new Event('focus')));await awaitGlass();assert.equal(await page.locator('html').getAttribute('data-glass-quiet'),null);
  }
  await page.emulateMedia({reducedMotion:'no-preference'});
  await page.emulateMedia({colorScheme:'light'});await page.setViewportSize({width:1280,height:800});
@@ -300,7 +323,7 @@ assert.equal(await allIw.getByRole('button',{name:'Approve Batch'}).count(),0);
   assert.equal(gaps.length,4);assert.ok(gaps.every(g=>g.css===gap&&Math.abs(g.actual-gap)<1&&g.arrow===16),'each dropdown shares its label-to-arrow gap');
  }
  await page.setViewportSize({width:1280,height:800});
- for(const scheme of ['light','dark']){await page.emulateMedia({colorScheme:scheme});await page.mouse.move(0,0);await page.waitForFunction(v=>{const a=getComputedStyle(document.querySelector('.update-toggle')),b=getComputedStyle(document.querySelector('#capture')),bg=v==='dark'?'rgb(172, 200, 234)':'rgb(52, 95, 145)',fg=v==='dark'?'rgb(23, 37, 54)':'rgb(255, 255, 255)';return document.documentElement.dataset.theme===v&&a.backgroundColor==='rgba(0, 0, 0, 0)'&&b.backgroundColor==='rgba(0, 0, 0, 0)'&&a.color===fg&&b.color===fg&&getComputedStyle(document.querySelector('.update-toggle'),'::before').borderImageSource.includes(v+'-primary-brand.webp')&&getComputedStyle(document.querySelector('#capture'),'::before').borderImageSource.includes(v+'-primary-brand.webp')},scheme)}
+ for(const scheme of ['light','dark']){await page.emulateMedia({colorScheme:scheme});await page.mouse.move(0,0);await page.waitForFunction(v=>{const a=getComputedStyle(document.querySelector('.update-toggle')),b=getComputedStyle(document.querySelector('#capture')),fg='rgb(255, 255, 255)';return document.documentElement.dataset.theme===v&&a.backgroundColor==='rgba(0, 0, 0, 0)'&&b.backgroundColor==='rgba(0, 0, 0, 0)'&&a.color===fg&&b.color===fg&&getComputedStyle(document.querySelector('.update-toggle'),'::before').borderImageSource.includes(v+'-primary-brand.webp')&&getComputedStyle(document.querySelector('#capture'),'::before').borderImageSource.includes(v+'-primary-brand.webp')},scheme)}
 
  await page.emulateMedia({colorScheme:'light'});
 
@@ -317,7 +340,10 @@ assert.equal(await allIw.getByRole('button',{name:'Approve Batch'}).count(),0);
  await page.setViewportSize({width:390,height:844});for(const scheme of ['light','dark']){await page.emulateMedia({colorScheme:scheme});await assertMainControlSizes(page)}await page.emulateMedia({colorScheme:'light'});const appNav=page.locator('#apps'),filter=page.getByRole('button',{name:'Filter apps: All Apps'}),actionBox=await page.locator('.title-tools').boundingBox(),filterBox=await filter.boundingBox();
  for(const width of [320,390,680]){
   await page.setViewportSize({width,height:844});
-  const bounds=await filter.boundingBox();assert.ok(bounds.width<88&&bounds.height===44,'compact app trigger retains a 44px target without visible text');
+  await page.waitForFunction(()=>{const n=document.getElementById('apps'),e=document.getElementById('appFilterButton'),r=e.getBoundingClientRect();return n.dataset.compact==='true'&&r.width<88&&r.height===44});
+  // Firefox protocol rounding may return 43.999999px when y is fractional.
+  // Assert exact DOM CSS-pixel height (not rounded protocol coordinates).
+  const bounds=await filter.evaluate(e=>{const r=e.getBoundingClientRect();return {width:r.width,height:r.height}});assert.ok(bounds.width<88&&bounds.height===44,'compact app trigger retains a 44px target without visible text '+JSON.stringify({width,bounds}));
   assert.equal(await filter.locator('#appFilterLabel').isVisible(),false);assert.equal(await filter.locator('#appFilterIcon svg').isVisible(),true);
   await filter.click();assert.deepEqual(await appNav.locator('a > span:not(.filter-check)').allTextContents(),['All Apps','iWatch','Homestead','Renfo']);assert.ok(await appNav.evaluate(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth}));await page.keyboard.press('Escape');
  }
@@ -441,6 +467,7 @@ assert.equal(await allIw.getByRole('button',{name:'Approve Batch'}).count(),0);
  assert.equal(await picker.getByRole('checkbox').count(),3);
  assert.equal(await picker.locator('input:checked').count(),0);
  assert.equal(await picker.getByRole('button',{name:'Start Capture'}).isDisabled(),true);
+ const inactivePrimary=await picker.getByRole('button',{name:'Start Capture'}).evaluate(e=>({fg:getComputedStyle(e).color,opacity:Number(getComputedStyle(e).opacity)}));assert.equal(inactivePrimary.fg,'rgb(255, 255, 255)');assert.ok(inactivePrimary.opacity<1,'disabled primary remains visibly inactive');
  await picker.getByRole('checkbox',{name:'Homestead'}).check();
  assert.equal(await picker.getByRole('button',{name:'Start Capture'}).isDisabled(),true);
  assert.equal(await picker.getByText('Cloud capture is not enabled yet.',{exact:true}).count(),1);

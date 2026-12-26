@@ -17,10 +17,13 @@ export const neutralPalettes={
 // nighttime brand hue is more saturated without losing dark-label contrast.
 export const primaryTint={
  light:{'primary-brand':'#24446F','primary-iwatch':'#074C91','primary-homestead':'#104B9E','primary-renfo':'#74242E'},
- dark:{'primary-brand':'#94C4FF','primary-iwatch':'#4DB2FF','primary-homestead':'#9ED8F0','primary-renfo':'#E6C35C'}
+ dark:{'primary-brand':'#477CBF','primary-iwatch':'#0877CC','primary-homestead':'#247F9D','primary-renfo':'#A48124'}
 };
 export const sourceColors=(theme,region)=>neutralPalettes[theme][region]||(Object.hasOwn(primaryTint[theme],region)?neutralPalettes[theme].field:undefined);
 export const primaryTintFor=(theme,region)=>({color:primaryTint[theme][region].slice(1).match(/../g).map(v=>parseInt(v,16)/255),alpha:theme==='dark'?.88:.94});
+// Same genuine dark-primary sheen calibration as public marketing controls;
+// the darker tinted center keeps the now-white foreground readable.
+export const darkPrimarySheen=.36;
 export const opticalDark=(theme,region)=>theme==='dark';
 export const studioShapes=[
  {shape:'pill',width:132,height:44,radius:22,region:'field',slice:[32,44],cssSlice:[16,22]},

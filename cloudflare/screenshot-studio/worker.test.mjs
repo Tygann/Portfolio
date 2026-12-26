@@ -182,7 +182,6 @@ test('baked neutral glass material is exact, fixed, authenticated and no-store',
  const digest=b=>createHash('sha256').update(b).digest('hex');
  const {default:sharp}=await import('sharp');
  const lum=rgb=>rgb.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);
- const darkForeground={'primary-brand':[23,37,54],'primary-iwatch':[2,26,51],'primary-homestead':[10,42,85],'primary-renfo':[42,31,2]};
 
  assert.equal(digest(readFileSync(new URL('./material-source/engine.ts',import.meta.url))),manifest.upstream.engineSha256);
  assert.equal(digest(readFileSync(new URL('./material-source/glass-surface.tsx',import.meta.url))),manifest.upstream.faceSourceSha256);
@@ -198,13 +197,14 @@ test('baked neutral glass material is exact, fixed, authenticated and no-store',
    assert.equal(entry.sourceTexture.tint.color.length,3);
    const {data:rgba,info}=await sharp(data).ensureAlpha().raw().toBuffer({resolveWithObject:true});
    assert.equal(digest(rgba),entry.output.pixelSha256);
-   const fg=entry.theme==='light'?[255,255,255]:darkForeground[entry.region],text=lum(fg);
+   const text=lum([255,255,255]);
    for(let y=20;y<info.height-20;y++)for(let x=44;x<info.width-44;x++){
     const i=(y*info.width+x)*4,backdrop=lum([...rgba.subarray(i,i+3)]);
     assert.equal(rgba[i+3],255,'label-safe plate remains fully private opaque');
     assert.ok((Math.max(text,backdrop)+.05)/(Math.min(text,backdrop)+.05)>=4.5,'actual tinted material label contrast '+route);
    }
    const at=y=>[...rgba.subarray((y*info.width+Math.floor(info.width/2))*4,(y*info.width+Math.floor(info.width/2))*4+4)],edge=at(0),body=at(Math.floor(info.height/2)),bg=entry.theme==='dark'?[25,26,28]:[248,247,244];
+   if(entry.theme==='dark'){assert.equal(entry.sourceTexture.sheen,.36,'genuine calibrated dark sheen');const [r,g,b]=body;if(entry.region==='primary-renfo')assert.ok(r>g&&g>b,'retain dark Renfo gold');else assert.ok(b>r&&b>=g,'retain blue/cyan semantic hue')};
    const composite=edge.slice(0,3).map((v,i)=>v*edge[3]/255+bg[i]*(1-edge[3]/255));
    assert.ok((lum(composite)+.05)/(lum(body.slice(0,3))+.05)>=(entry.theme==='dark'?1.5:1.8),'directional rim remains visible on actual theme background '+route);
   }

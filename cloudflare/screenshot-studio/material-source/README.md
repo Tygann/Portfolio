@@ -23,7 +23,7 @@ development dependencies, Node 24+, and a local Playwright Chromium:
 node cloudflare/screenshot-studio/material-source/generate.mjs
 ```
 
-Use `--accent-only` to regenerate only the eight accent assets, preserving the original neutral bytes. Accent palettes retain existing semantic colors and use the opposite optical tone to ensure readable foregrounds.
+Use `--accent-only` to regenerate only the eight accent assets, preserving the original neutral bytes. Accent plates use the pinned engine's actual GlassFace.tint parameter, a fixed neutral field source, and normal per-theme frosted optics. Source tint colors are contrast-calibrated to preserve the existing semantic hues and label colors after shader lift. The manifest records exact per-theme tint RGBA and actual optical tone.
 
 This writes new candidate files into a temporary directory, not into the
 Worker. It uses SwiftShader, verifies exact upstream source hashes and lossless

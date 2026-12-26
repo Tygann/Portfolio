@@ -364,12 +364,26 @@ test('public floating header transmits the actual changing backdrop with readabl
     await page.locator('#header-test-backdrop').evaluate(d=>d.remove());
     await page.screenshot({path:'.codex-previews/'+testInfo.project.name+'-translucent-'+theme+'-'+route.split('/')[1]+'.png'});
   }
-  // Higher-contrast preference uses a solid readable surface, not the native
-  // filter, even after the JS readiness marker is removed.
+  // Higher contrast must select the real solid fallback even if a browser
+  // does not emit a JS MediaQueryList change on emulation. Test both an
+  // absent and deliberately stale optical readiness marker, not its timing.
   await page.emulateMedia({contrast:'more'});
   if(await page.evaluate(()=>matchMedia('(prefers-contrast: more)').matches)){
-    await expect(page.locator('html')).not.toHaveAttribute('data-site-glass-ready',/./);
-    const quiet=await page.locator('.nav-inner').evaluate(e=>({filter:getComputedStyle(e).backdropFilter||getComputedStyle(e).webkitBackdropFilter,color:getComputedStyle(e).backgroundColor,face:getComputedStyle(e,'::before').content}));
-    expect(quiet.filter).toBe('none');expect(quiet.face).toBe('none');expect(quiet.color).toMatch(/^rgb\(/);
+    const naturalMarker=await page.locator('html').getAttribute('data-site-glass-ready');
+    console.log('Higher contrast marker after emulation',testInfo.project.name,naturalMarker);
+    await page.evaluate(()=>{const d=document.createElement('div');d.id='header-test-backdrop';d.style.cssText='position:fixed;inset:0;background:#00c6ec;z-index:9;pointer-events:none';document.body.append(d)});
+    for(const marker of ['dark',null]){
+      await page.evaluate(value=>{if(value)document.documentElement.dataset.siteGlassReady=value;else delete document.documentElement.dataset.siteGlassReady},marker);
+      await expect.poll(()=>page.locator('.nav-inner').evaluate(e=>({filter:getComputedStyle(e).backdropFilter||getComputedStyle(e).webkitBackdropFilter,face:getComputedStyle(e,'::before').content}))).toEqual({filter:'none',face:'none'});
+      const color=await page.locator('.nav-inner').evaluate(e=>getComputedStyle(e).backgroundColor);
+      expect(color).toMatch(/^rgb\(/);
+      await page.locator('#header-test-backdrop').evaluate(d=>d.style.background='#00c6ec');
+      const a=await capture();
+      await page.locator('#header-test-backdrop').evaluate(d=>d.style.background='#ed297b');
+      const b=await capture();
+      expect(a.middle).toEqual(b.middle);
+      for(const rgb of [...a.nearLabel,...b.nearLabel]) expect(contrast(a.bounds.fg,rgb)).toBeGreaterThanOrEqual(4.5);
+    }
+    await page.locator('#header-test-backdrop').evaluate(d=>d.remove());
   }
 });

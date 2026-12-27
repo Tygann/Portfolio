@@ -219,6 +219,8 @@ test('baked glass surfaces preserve public actions, header geometry, and fallbac
     position: getComputedStyle(el).position,
     opacity: Number(getComputedStyle(el,p).opacity),
     neutral: el.classList.contains('professional-pill'),
+    contact: el.matches('.theme-portfolio:not(.app-site) .nav-links > .pill'),
+    insetBacking: {bg:getComputedStyle(el,'::before').backgroundColor,filter:getComputedStyle(el,'::before').backdropFilter,pointer:getComputedStyle(el,'::before').pointerEvents,shadow:getComputedStyle(el,'::before').boxShadow,top:getComputedStyle(el,'::before').top,bottom:getComputedStyle(el,'::before').bottom},
   }), pseudo);
   for (const theme of ['light','dark']) {
     await page.emulateMedia({ colorScheme: theme });
@@ -258,6 +260,7 @@ test('baked glass surfaces preserve public actions, header geometry, and fallbac
           if (!(await el.isVisible())) continue;
           const p=await paint(el,'::after');
           if(p.neutral){expect(p.bg).not.toBe('rgba(0, 0, 0, 0)');expect(p.backingClip).toBe('content-box');expect(p.filter).toBe('none');expect(p.opacity).toBe(1);}
+          else if(p.contact){expect(p.bg).toBe('rgba(0, 0, 0, 0)');expect(p.filter).toBe('none');expect(p.opacity).toBeLessThan(1);expect(p.insetBacking.bg).toBe('rgba(0, 0, 0, 0.54)');expect(p.insetBacking.filter).toContain('blur');expect(p.insetBacking.pointer).toBe('none');expect(p.insetBacking.shadow).toBe('none');expect(p.insetBacking.top).toBe('0px');expect(p.insetBacking.bottom).toBe('0px');}
           else{expect(p.bg).toBe('rgba(0, 0, 0, 0.54)');expect(p.filter).toContain('blur');expect(p.opacity).toBeLessThan(1);}
           expect(p.image).toContain('/icons/glass/v1/'+theme+'-');
           expect(p.pointer).toBe('none');
@@ -514,6 +517,7 @@ test('white primary foreground remains readable without optical assets and in qu
     if(!await el.isVisible())continue;
     const c=await el.evaluate(e=>({fg:getComputedStyle(e).color,bg:getComputedStyle(e).backgroundColor,face:getComputedStyle(e,'::after').content,href:e.getAttribute('href')}));expect(c.fg).toBe('rgb(255, 255, 255)');expect(c.face).toBe('none');expect(c.href).toBeTruthy();expect(1.05/(lum(c.bg)+.05)).toBeGreaterThanOrEqual(4.5);
    }
+   if(route==='/'){const contact=page.locator('.nav-links > .pill');const backing=await contact.evaluate(e=>{const b=getComputedStyle(e,'::before');return {bg:b.backgroundColor,filter:b.backdropFilter||b.webkitBackdropFilter}});expect(backing.bg).toBe('rgba(0, 0, 0, 0)');expect(backing.filter).toBe('none');}
    if(route!=='/'){await page.evaluate(()=>scrollTo(0,650));await expect(page.locator('.nav')).toHaveClass(/nav-floating/);expect(await page.getByRole('button',{name:'Appearance',exact:true}).evaluate(e=>getComputedStyle(e,'::before').content)).toBe('none');}
   }
  }
@@ -623,5 +627,58 @@ test('public primary glass transmits real underlying color without losing white-
     if(width===390&&route!=='/')await page.screenshot({path:'.codex-previews/'+testInfo.project.name+'-tinted-'+theme+'-'+route.split('/')[1]+'.png'});
    }finally{await el.evaluate((e,s)=>s===null?e.parentElement.removeAttribute('style'):e.parentElement.setAttribute('style',s),parent.style)}
   }
+ }
+});
+
+test('Portfolio Contact clips its tinted backing to the 40px optical face without losing its full target',async({browser,baseURL})=>{
+ test.setTimeout(120000);
+ const lum=rgb=>rgb.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);
+ for(const theme of ['light','dark'])for(const dpr of [1,2]){
+  const context=await browser.newContext({baseURL,viewport:{width:1440,height:900},deviceScaleFactor:dpr,colorScheme:theme,reducedMotion:'reduce'});
+  try{
+   const page=await context.newPage();await page.goto('/');await expect.poll(()=>page.locator('html').getAttribute('data-site-glass-ready')).toBe(theme);
+   const contact=page.locator('.nav-links > .pill');await expect(contact).toBeVisible();await page.mouse.move(0,0);
+   const geometry=await contact.evaluate(e=>{const r=e.getBoundingClientRect(),cs=getComputedStyle(e),face=getComputedStyle(e,'::after'),backing=getComputedStyle(e,'::before');return {x:r.x,y:r.y,w:r.width,h:r.height,borderTop:parseFloat(cs.borderTopWidth),borderBottom:parseFloat(cs.borderBottomWidth),faceTop:parseFloat(face.top),faceBottom:parseFloat(face.bottom),backingTop:parseFloat(backing.top),backingBottom:parseFloat(backing.bottom),faceLeft:face.left,faceRight:face.right,backingLeft:backing.left,backingRight:backing.right,href:e.getAttribute('href')}});
+   expect(geometry.h).toBe(44);expect(geometry.borderTop+geometry.borderBottom).toBe(4);expect(geometry.faceTop).toBe(0);expect(geometry.faceBottom).toBe(0);expect(geometry.href).toBe('#contact');
+   const original=await contact.evaluate(e=>({self:e.getAttribute('style'),parent:e.parentElement.getAttribute('style')}));
+   const paint=async()=>sharp(await page.screenshot({animations:'disabled'})).removeAlpha().raw().toBuffer({resolveWithObject:true});
+   const pixel=(shot,x,y)=>[...shot.data.subarray((y*shot.info.width+x)*shot.info.channels,(y*shot.info.width+x)*shot.info.channels+3)];
+   const cx=Math.floor((geometry.x+geometry.w/2)*dpr),cy=Math.floor((geometry.y+geometry.h/2)*dpr);
+   const mean=(shot,x,y)=>Array.from({length:3},(_,j)=>Array.from({length:11},(_,k)=>pixel(shot,x+k-5,y)[j]).reduce((a,b)=>a+b)/11);
+   const maxDelta=(a,b)=>Math.max(...a.map((v,i)=>Math.abs(v-b[i])));
+   const samples=[];
+   try{
+    await contact.evaluate(e=>e.style.setProperty('color','transparent','important'));
+    for(const backdrop of ['#00c6ec','#ed297b','#ffffff','#000000']){
+     await contact.evaluate((e,c)=>e.parentElement.style.setProperty('background',c,'important'),backdrop);
+     await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+     const painted=await paint();
+     await contact.evaluate(e=>e.style.setProperty('visibility','hidden','important'));const baseline=await paint();await contact.evaluate(e=>e.style.removeProperty('visibility'));
+     // Sample the middle of the top/bottom 2px hit-only inset, away from
+     // antialiased corners. It must equal the page behind the control.
+     const upper=Math.floor((geometry.y+.5)*dpr),lower=Math.floor((geometry.y+geometry.h-.5)*dpr);
+     const topDelta=maxDelta(mean(painted,cx,upper),mean(baseline,cx,upper)),bottomDelta=maxDelta(mean(painted,cx,lower),mean(baseline,cx,lower));
+     console.log('Contact hit-only edge',JSON.stringify({theme,dpr,backdrop,topDelta,bottomDelta}));
+     expect(topDelta,'no painted charcoal backing above the optical face').toBeLessThanOrEqual(3);
+     expect(bottomDelta,'no painted charcoal backing below the optical face').toBeLessThanOrEqual(3);
+     const body=[];for(let y=cy-5;y<=cy+5;y++)for(let x=cx-5;x<=cx+5;x++)body.push(pixel(painted,x,y));
+     const center=body.reduce((a,rgb)=>a.map((n,i)=>n+rgb[i]/body.length),[0,0,0]);
+     const contrast=Math.min(...body.map(rgb=>1.05/(lum(rgb)+.05)));console.log('Contact optical body',JSON.stringify({theme,dpr,backdrop,contrast,center}));
+     expect(contrast,'white label contrast on actual Contact optical face').toBeGreaterThanOrEqual(4.5);
+     samples.push(center);
+    }
+    console.log('Contact transmitted color',JSON.stringify({theme,dpr,chroma:maxDelta(samples[0],samples[1]),range:maxDelta(samples[2],samples[3])}));
+    expect(maxDelta(samples[0],samples[1]),'cyan/magenta transmitted through Contact').toBeGreaterThanOrEqual(20);
+    expect(maxDelta(samples[2],samples[3]),'white/black transmitted through Contact').toBeGreaterThanOrEqual(20);
+    const material=await contact.evaluate(e=>{const c=getComputedStyle(e),b=getComputedStyle(e,'::before'),f=getComputedStyle(e,'::after');return{hostBackground:c.backgroundColor,hostFilter:c.backdropFilter||c.webkitBackdropFilter,backingBackground:b.backgroundColor,backingFilter:b.backdropFilter||b.webkitBackdropFilter,backingShadow:b.boxShadow,face:f.borderImageSource,faceOpacity:Number(f.opacity),shadow:c.boxShadow,fg:c.color,faceTop:f.top,faceBottom:f.bottom,faceLeft:f.left,faceRight:f.right,backingTop:b.top,backingBottom:b.bottom,backingLeft:b.left,backingRight:b.right,faceClip:f.clipPath,backingRadius:b.borderTopLeftRadius}});
+    expect(material.hostBackground).toBe('rgba(0, 0, 0, 0)');expect(material.hostFilter).toBe('none');expect(material.backingBackground).toBe('rgba(0, 0, 0, 0.54)');expect(material.backingFilter).toContain('blur');expect(material.backingShadow).toBe('none');expect(material.shadow).toBe('none');expect(material.face).toContain(theme+'-primary-brand.webp');expect(material.faceOpacity).toBeLessThan(1);
+    for(const k of ['Top','Bottom','Left','Right'])expect(material['face'+k]).toBe(material['backing'+k]);
+   }finally{await contact.evaluate((e,s)=>{s.self===null?e.removeAttribute('style'):e.setAttribute('style',s.self);s.parent===null?e.parentElement.removeAttribute('style'):e.parentElement.setAttribute('style',s.parent)},original)}
+   expect(await contact.evaluate(e=>getComputedStyle(e).color)).toBe('rgb(255, 255, 255)');
+   await contact.focus();await expect(contact).toBeFocused();
+   const hit=await contact.evaluate(e=>{const r=e.getBoundingClientRect();return [r.y+.5,r.y+r.height-.5].every(y=>document.elementFromPoint(r.x+r.width/2,y)?.closest('a')===e)});
+   expect(hit,'both unpainted hit-only edges remain native link targets').toBe(true);
+   await contact.press('Enter');await expect.poll(()=>page.evaluate(()=>location.hash)).toBe('#contact');
+  }finally{await context.close()}
  }
 });

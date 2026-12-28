@@ -6,6 +6,68 @@ const require = createRequire(import.meta.url);
 const axePath = require.resolve('axe-core/axe.min.js');
 const routes = ['', 'renfo/', 'homestead/', 'iwatch/', 'iwatch/privacy/', 'iwatch/support/', 'iwatch/legal/', 'renfo/support/', 'renfo/privacy/', 'renfo/legal/', 'homestead/support/', 'homestead/privacy/', 'homestead/legal/'];
 
+// Axe's contrast rule does not composite a translucent border-image pseudo-face.
+// Preserve the complete axe result for every route, and replace only this exact
+// known false-positive with measurements of the actual text backdrop pixels.
+async function verifyCompositedContrast(page, locator, theme) {
+  await locator.scrollIntoViewIfNeeded();
+  await page.mouse.move(0,0);
+  const inspect=()=>locator.evaluate(e=>{
+    const style=getComputedStyle(e), face=getComputedStyle(e,'::after');
+    const text=[];const walker=document.createTreeWalker(e,NodeFilter.SHOW_TEXT);
+    for(let n=walker.nextNode();n;n=walker.nextNode())if(n.textContent.trim()){
+      const range=document.createRange();range.selectNodeContents(n);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0).map(r=>({x:r.x,y:r.y,w:r.width,h:r.height}));
+      if(rects.length)text.push({color:getComputedStyle(n.parentElement).color,rects});
+    }
+    const b=e.getBoundingClientRect();return {label:e.innerText,style:e.getAttribute('style'),children:[...e.querySelectorAll('*')].map(c=>c.getAttribute('style')),text,box:{x:b.x,y:b.y,w:b.width,h:b.height},fg:style.color,bg:style.backgroundColor,face:face.borderImageSource,content:face.content,opacity:Number(face.opacity),isPrimary:e.matches('a.button,.nav-links > a.pill'),shadow:style.boxShadow,ready:document.documentElement.dataset.siteGlassReady,quiet:document.documentElement.hasAttribute('data-site-glass-quiet')};
+  });
+  const normal=await inspect();
+  // Only exact actual rendered material links qualify: ordinary/fallback
+  // color-contrast failures still fail the original scan below.
+  expect(normal.isPrimary).toBe(true);expect(normal.ready).toBe(theme);expect(normal.quiet).toBe(false);
+  expect(normal.bg).toBe('rgba(0, 0, 0, 0)');expect(normal.fg).toBe('rgb(255, 255, 255)');
+  expect(normal.face).toMatch(/\/icons\/glass\/v1\/(light|dark)-primary-[a-z-]+\.webp/);expect(normal.content).not.toBe('none');expect(normal.opacity).toBeLessThan(1);expect(normal.shadow).toBe('none');
+  const channel=v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4};
+  const luminance=rgb=>rgb.reduce((a,v,i)=>a+channel(v)*[.2126,.7152,.0722][i],0);
+  async function measure(state) {
+    await locator.evaluate(e=>Promise.all(e.getAnimations({subtree:true}).map(a=>a.finished.catch(()=>{}))));const actual=await inspect();expect(actual.text.length).toBeGreaterThan(0);expect(actual.text.every(t=>t.color==='rgb(255, 255, 255)')).toBe(true);
+    const before=await sharp(await locator.screenshot({animations:'disabled',scale:'css'})).removeAlpha().raw().toBuffer({resolveWithObject:true});
+    let after;
+    try {
+      // Hide glyphs only; preserve identical real geometry, shader and backdrop.
+      await locator.evaluate(e=>{e.style.setProperty('-webkit-text-fill-color','transparent','important');for(const c of e.querySelectorAll('*'))c.style.setProperty('-webkit-text-fill-color','transparent','important')});
+      after=await sharp(await locator.screenshot({animations:'disabled',scale:'css'})).removeAlpha().raw().toBuffer({resolveWithObject:true});
+    } finally {await locator.evaluate((e,a)=>{a.style===null?e.removeAttribute('style'):e.setAttribute('style',a.style);[...e.querySelectorAll('*')].forEach((c,i)=>a.children[i]===null?c.removeAttribute('style'):c.setAttribute('style',a.children[i]))},actual)}
+    expect(after.info.width).toBe(before.info.width);expect(after.info.height).toBe(before.info.height);
+    const {width,height,channels}=after.info;let min=Infinity,pixels=0;
+    for(const {rects} of actual.text)for(const r of rects){
+      const x0=Math.max(0,Math.floor((r.x-actual.box.x)*width/actual.box.w)-1),x1=Math.min(width,Math.ceil((r.x+r.w-actual.box.x)*width/actual.box.w)+1);
+      const y0=Math.max(0,Math.floor((r.y-actual.box.y)*height/actual.box.h)-1),y1=Math.min(height,Math.ceil((r.y+r.h-actual.box.y)*height/actual.box.h)+1);
+      for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+        const i=(y*width+x)*channels;const back=[...after.data.subarray(i,i+3)],front=[...before.data.subarray(i,i+3)];
+        // Measure all pixels inside the label bounds, including whitespace.
+        // The glyph-difference count independently proves text was rendered and
+        // hidden; it does not filter which underlying pixels meet contrast.
+        min=Math.min(min,1.05/(luminance(back)+.05));
+        if(front.every((v,j)=>v>=back[j])&&Math.max(...front.map((v,j)=>v-back[j]))>=20)pixels++;
+      }
+    }
+    expect(pixels,actual.label+' '+state+' measurable actual glyph pixels').toBeGreaterThan(8);
+    if(min<4.5)console.log('contrast failure diagnostic',JSON.stringify({label:actual.label,state,min,box:actual.box,text:actual.text,center:[...after.data.subarray((Math.floor(height/2)*width+Math.floor(width/2))*channels,(Math.floor(height/2)*width+Math.floor(width/2))*channels+3)]}));
+    expect(min,actual.label+' '+state+' actual composed text contrast').toBeGreaterThanOrEqual(4.5);
+    const center=[...after.data.subarray((Math.floor(height/2)*width+Math.floor(width/2))*channels,(Math.floor(height/2)*width+Math.floor(width/2))*channels+3)];
+    console.log('Composited contrast (axe pseudo-face diagnostic)',JSON.stringify({theme,label:actual.label,state,min,pixels,opacity:actual.opacity,center}));
+    return {opacity:actual.opacity,center};
+  }
+  const resting=await measure('normal');
+  await locator.hover();const hovered=await measure('hover');
+  // Hold the real active state; move outside before releasing so no link opens.
+  try{await page.mouse.down();await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));expect(await locator.evaluate(e=>e.matches(':active'))).toBe(true);const pressed=await measure('active');expect(pressed.opacity).toBeGreaterThan(hovered.opacity);expect(hovered.opacity).toBeGreaterThan(resting.opacity);expect(Math.max(...pressed.center.map((v,i)=>Math.abs(v-hovered.center[i]))),'visible press changes the actual material pixels').toBeGreaterThanOrEqual(4)}finally{await page.mouse.move(0,0);await page.mouse.up()}
+  await locator.focus();await measure('focus');await locator.evaluate(e=>e.blur());
+}
+
+
 for (const width of [1440, 390, 320]) for (const theme of ['light', 'dark']) for (const route of routes) {
   test(`${route || 'portfolio'} ${width}px ${theme}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
@@ -36,7 +98,20 @@ for (const width of [1440, 390, 320]) for (const theme of ['light', 'dark']) for
     const violations = await page.evaluate(async () => (await axe.run(document, {
       runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
     })).violations.map(v => ({ id: v.id, targets: v.nodes.map(n => n.target) })));
-    expect(violations).toEqual([]);
+    const unresolved=[];
+    for(const violation of violations){
+      const remaining=[];
+      for(const target of violation.targets){
+        const eligible=violation.id==='color-contrast'&&target.length===1;
+        if(!eligible){remaining.push(target);continue}
+        const flagged=page.locator(target[0]);
+        const exact=await flagged.evaluateAll(els=>els.length>0&&els.every(e=>e.matches('a.button,.nav-links > a.pill')&&getComputedStyle(e).backgroundColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(e,'::after').borderImageSource.includes('-primary-')&&getComputedStyle(e,'::after').content!=='none'));
+        if(!exact){remaining.push(target);continue}
+        for(const control of await flagged.all())await verifyCompositedContrast(page,control,theme);
+      }
+      if(remaining.length)unresolved.push({...violation,targets:remaining});
+    }
+    expect(unresolved).toEqual([]);
     await mkdir('.codex-previews', { recursive: true });
     await page.screenshot({ path: `.codex-previews/${testInfo.project.name}-${route.replaceAll('/', '-') || 'portfolio-'}${width}-${theme}.png` });
     if (!route) {
@@ -45,6 +120,31 @@ for (const width of [1440, 390, 320]) for (const theme of ['light', 'dark']) for
     }
   });
 }
+
+test('shared primary material keeps real contrast through pointer interaction in both appearances', async ({page})=>{
+  test.setTimeout(120_000); // 14 real controls, four states, two appearances.
+  await page.setViewportSize({width:1440,height:900});
+  for(const theme of ['light','dark'])for(const route of ['/','/iwatch/','/homestead/','/renfo/']){
+    await page.emulateMedia({colorScheme:theme});await page.goto(route);
+    await expect.poll(()=>page.locator('html').getAttribute('data-site-glass-ready')).toBe(theme);
+    for(const control of await page.locator('.nav-links > a.pill,a.button').all())if(await control.isVisible())await verifyCompositedContrast(page,control,theme);
+  }
+});
+
+test('composited contrast proof rejects a real failing optical surface and preserves fallback axe', async ({ page }) => {
+  await page.emulateMedia({colorScheme:'light',reducedMotion:'reduce'});await page.goto('/');
+  await expect.poll(()=>page.locator('html').getAttribute('data-site-glass-ready')).toBe('light');
+  const control=page.locator('.nav-links > a.pill');await expect(control).toBeVisible();
+  // A retained genuine face with insufficient opacity really becomes unreadable.
+  await control.evaluate(e=>e.style.setProperty('--site-primary-face-opacity','.40','important'));
+  await expect(verifyCompositedContrast(page,control,'light')).rejects.toThrow(/actual composed text contrast/);
+  await control.evaluate(e=>e.style.removeProperty('--site-primary-face-opacity'));
+  await page.emulateMedia({colorScheme:'light',contrast:'more',reducedMotion:'reduce'});await page.reload();
+  await expect.poll(()=>control.evaluate(e=>getComputedStyle(e,'::after').content)).toBe('none');
+  await page.addScriptTag({path:axePath});
+  const violations=await page.evaluate(async()=>(await axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa','wcag22aa']}})).violations.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)})));
+  expect(violations).toEqual([]);
+});
 
 test('preview excludes repository documents, source artwork, and authoring tools', async ({ request }) => {
   for (const path of ['/AGENTS.md', '/package.json', '/docs/resume/tyler-keegan-resume.docx',

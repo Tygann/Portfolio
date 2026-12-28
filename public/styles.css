@@ -1076,6 +1076,11 @@ html:has(.app-site) { scroll-padding-top: 92px; }
 :root:where(:not([data-site-glass-quiet])):is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) :where(.button,.nav-links > .pill)::after{opacity:var(--site-primary-face-opacity)}
 :root:where(:not([data-site-glass-quiet])):is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) :where(.button,.nav-links > .pill):hover{filter:none}
 :root:where(:not([data-site-glass-quiet])):is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) :where(.button,.nav-links > .pill):hover::after{opacity:calc(var(--site-primary-face-opacity) + .035)}
+/* Scaling a composited translucent plate during press can move its optical
+   highlights behind the label. Keep geometry fixed; a slightly denser material
+   communicates the pressed state while preserving white-text contrast. */
+:root:where(:not([data-site-glass-quiet])):is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) :where(.button,.nav-links > .pill):active{transform:none;filter:none}
+:root:where(:not([data-site-glass-quiet])):is([data-theme="light"][data-site-glass-ready="light"],[data-theme="dark"][data-site-glass-ready="dark"]) :where(.button,.nav-links > .pill):active::after{opacity:calc(var(--site-primary-face-opacity) + .06);filter:brightness(.90)}
 /* Contact's 44px link contains a 40px visible capsule. Paint both the
    filtered backing and its optical face inside that same capsule. The
    transparent hit-only inset must not pick up a glass rim. */

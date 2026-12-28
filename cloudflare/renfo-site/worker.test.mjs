@@ -60,3 +60,5 @@ test('explicit error page returns 404 while web-app routes keep their redirects'
     assert.equal((await worker.fetch(new Request('https://renfo.app/account'))).headers.get('Location'), 'https://web.renfo.app/account');
   } finally { globalThis.fetch = original; }
 });
+
+test('routes only versioned GlassKit JS assets, preserving query and removing credentials',async()=>{const original=globalThis.fetch;const seen=[];globalThis.fetch=async r=>{seen.push(r);return new Response('ok')};try{for(const path of ['/glasskit/entry.js?v=123','/glasskit/client-AbCd123.js']){const response=await worker.fetch(new Request('https://renfo.app'+path,{headers:{cookie:'private',authorization:'Bearertest'}}));assert.equal(response.status,200);const forwarded=seen.pop();assert.equal(forwarded.url,'https://tylerkeegan.com'+path);assert.equal(forwarded.headers.has('cookie'),false);assert.equal(forwarded.headers.has('authorization'),false)}const bad=await worker.fetch(new Request('https://renfo.app/glasskit/secret.json'));assert.notEqual(bad.status,200);assert.equal(seen.length,0)}finally{globalThis.fetch=original}});

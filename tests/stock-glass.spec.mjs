@@ -1,0 +1,79 @@
+import {test,expect} from '@playwright/test';
+const routes=['/','/iwatch/','/homestead/','/renfo/'];
+for(const route of routes)for(const width of [390,1440]) test(`stock GlassKit ${route} ${width}px: correct links, theme, menus, no old optical requests`,async({page,browserName})=>{
+ const errors=[],old=[],external=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{const u=new URL(r.url());if(u.pathname.includes('/glass/')||u.pathname.includes('/glass-material/'))old.push(u.pathname);if(!['http:','https:'].includes(u.protocol))return;if(u.host!==new URL(page.url()).host&&u.pathname.includes('/glasskit/'))external.push(r.url())});
+ await page.setViewportSize({width,height:844});await page.goto(route);
+ await expect(page.locator('html')).toHaveAttribute('data-stock-glass','mounted');
+ await expect(page.locator('#site-glass-root')).toHaveCount(1);
+ await expect(page.locator('[data-stock-toolbar]')).toHaveCount(1);
+ const trigger=page.getByRole('button',{name:'Appearance',exact:true});await expect(trigger).toHaveCount(1);await trigger.click();
+ await page.getByRole('menuitemradio',{name:'Dark',exact:true}).click();await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+ await trigger.click();await expect(page.getByRole('menuitemradio',{name:'Dark',exact:true})).toHaveAttribute('aria-checked','true');await page.keyboard.press('Escape');await expect(trigger).toBeFocused();
+ await page.reload();await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+ if(route==='/'&&width===390){await page.getByRole('button',{name:'Navigation',exact:true}).click();const nav=page.getByRole('menuitem',{name:'Apps',exact:true});await expect(nav).toHaveAttribute('href','#work');await nav.click();await expect.poll(()=>new URL(page.url()).hash).toBe('#work')}
+ else {const expected=route==='/'?new URL('#contact',page.url()).href:/^https:\/\/apps.apple.com/;const action=page.locator('button[data-stock-action="header"]');await expect(action).toBeVisible();await expect(action).toHaveAttribute('data-stock-destination',expected)}
+ const links=await page.locator('button[data-stock-action="content"]').all();expect(links.length).toBeGreaterThan(0);for(const l of links){await expect(l).toHaveAttribute('data-stock-destination',/./);expect(await l.evaluate(a=>a.tagName)).toBe('BUTTON')}
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2)).toBe(true);
+ expect(errors).toEqual([]);expect(old).toEqual([]);expect(external).toEqual([]);
+ if(browserName==='chromium'){await expect.poll(()=>page.locator('[data-lg-entered]:not([data-lg-fallback])').count(),{timeout:30000}).toBeGreaterThan(0);expect(await page.evaluate(()=>performance.getEntriesByName('liquid-glass:first-present').length)).toBeGreaterThan(0)}
+});
+test('marketing remains real links without JavaScript or the GlassKit bundle',async({browser})=>{
+ const context=await browser.newContext({javaScriptEnabled:false});const page=await context.newPage();
+ for(const route of routes){await page.goto(route);const link=page.locator('.nav-links .pill');await expect(link).toBeVisible();await expect(link).toHaveAttribute('href',/./);await expect(page.locator('main a.button').first()).toHaveAttribute('href',/./)}
+ await context.close();
+});
+test('failed stock loader leaves original semantic static CTA and no duplicate buttons',async({page})=>{
+ await page.route('**/glasskit/entry.js*',route=>route.abort());await page.goto('/');
+ await expect(page.getByRole('link',{name:'Contact',exact:true})).toBeVisible();await expect(page.getByRole('link',{name:'Contact',exact:true})).toHaveAttribute('href','#contact');
+ await expect(page.getByRole('button',{name:'Contact',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('link',{name:'Explore iWatch',exact:true})).toHaveAttribute('href','/iwatch/');
+});
+test('worker/engine failure retains stock fallback and native menu actions',async({page})=>{
+ await page.route('**/glasskit/scene-*.js',route=>route.abort());await page.goto('/');const t=page.getByRole('button',{name:'Appearance'});await expect(t).toBeVisible();await t.click();await page.getByRole('menuitemradio',{name:'Light'}).click();await expect(page.locator('html')).toHaveAttribute('data-theme','light');await expect(page.locator('button[data-stock-action="header"]')).toHaveAttribute('data-stock-destination',new URL('#contact',page.url()).href);
+});
+
+test('stock controls retain native exposure, reduced motion and original renderer defaults',async({page,browserName})=>{
+ await page.goto('/');await page.emulateMedia({reducedMotion:'reduce'});
+ const trigger=page.getByRole('button',{name:'Appearance',exact:true});await expect(trigger).toBeVisible();await expect(trigger).toHaveAttribute('data-lg-toolbar-item','');
+ await trigger.focus();await page.keyboard.press('Enter');await expect(page.getByRole('menuitemradio',{name:'Auto'})).toBeVisible();await page.keyboard.press('Escape');await expect(trigger).toBeFocused();
+ const links=page.locator('button[data-stock-action]');for(const link of await links.all())expect(await link.evaluate(el=>el.querySelector('button,a')===null)).toBe(true);
+ await expect(page.locator('[data-lg-toolbar]')).toHaveCount(1);
+ const noOverrides=await page.locator('[data-lg-toolbar], [data-lg-toolbar-item], button[data-stock-action]').evaluateAll(els=>els.every(e=>!e.classList.contains('button')&&!e.classList.contains('pill')&&!e.classList.contains('appearance-trigger')));expect(noOverrides).toBe(true);
+ if(browserName==='chromium')await expect.poll(()=>page.locator('[data-lg-entered]:not([data-lg-fallback])').count(),{timeout:30000}).toBeGreaterThan(0);
+ await page.emulateMedia({forcedColors:'active'});await expect(trigger).toBeVisible();await expect(page.getByRole('link',{name:'GitHub',exact:true})).toBeVisible();
+});
+test('stock floating marketing header has real scene and its primary action survives interruption',async({page,browserName})=>{
+ test.setTimeout(60000);await page.setViewportSize({width:844,height:600});await page.goto('/renfo/');await page.evaluate(()=>scrollTo(0,700));
+ await expect(page.locator('.nav')).toHaveClass(/nav-floating/);
+ const shell=page.locator('.nav-inner'),action=page.locator('button[data-stock-action="header"]');await expect(shell).toBeInViewport();await expect(action).toBeInViewport();await expect(action).toHaveAttribute('data-stock-destination',/^https:\/\/apps.apple.com/);
+ if(browserName==='chromium')await expect.poll(()=>page.locator('.nav-inner[data-lg-entered]:not([data-lg-fallback])').count(),{timeout:30000}).toBeGreaterThan(0);
+ await page.setViewportSize({width:390,height:844});await expect(action).toBeInViewport();await action.focus();await expect(action).toBeFocused();
+ if(browserName==='chromium')await expect.poll(()=>page.locator('.nav-inner[data-lg-entered]:not([data-lg-fallback]) canvas').evaluateAll(cs=>cs.some(c=>c.width>1&&c.height>1)),{timeout:30000}).toBe(true);
+ await page.evaluate(()=>scrollTo(0,0));await expect(page.locator('.nav')).not.toHaveClass(/nav-floating/);await expect(action).toBeInViewport();
+});
+
+test('short landscape keeps existing nonfixed header and recovers on portrait rotation',async({page})=>{
+ await page.setViewportSize({width:844,height:390});await page.goto('/renfo/');
+ const shell=page.locator('.nav-inner'),action=page.locator('button[data-stock-action="header"]'),trigger=page.getByRole('button',{name:'Appearance'});
+ await expect(action).toBeInViewport();await trigger.click();await page.getByRole('menuitemradio',{name:'Dark'}).click();await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+ await page.evaluate(()=>scrollTo(0,700));await expect(page.locator('.nav')).toHaveClass(/nav-floating/);await expect(shell).not.toBeInViewport();
+ const actual=await shell.evaluate(el=>({bottom:el.getBoundingClientRect().bottom,height:innerHeight,position:getComputedStyle(el.closest('.nav')).position,scrollY}));console.log('Short landscape viewport',actual);expect(actual.position).toBe('relative');expect(actual.bottom).toBeLessThan(0);expect(actual.scrollY).toBeGreaterThan(0);
+ await page.setViewportSize({width:390,height:844});await expect(action).toBeInViewport();await action.focus();await expect(action).toBeFocused();
+ await trigger.click();await page.getByRole('menuitemradio',{name:'Light'}).click();await expect(page.locator('html')).toHaveAttribute('data-theme','light');
+ await page.evaluate(()=>scrollTo(0,0));await expect(page.locator('.nav')).not.toHaveClass(/nav-floating/);await expect(action).toBeInViewport();
+});
+
+test('stock primary actions navigate on actual click with no external delivery',async({page})=>{
+ await page.goto('/');const contact=page.getByRole('button',{name:'Contact',exact:true});
+ await contact.click();await expect.poll(()=>new URL(page.url()).hash).toBe('#contact');
+ await page.goto('/');await page.getByRole('button',{name:'Explore iWatch'}).click();await expect(page).toHaveURL(/\/iwatch\/$/);
+ let requested;const safeExternal=/^https:\/\/(?:apps\.apple\.com|renfo\.app|homesteadcontrol\.com|reevemoney\.com|dishfork\.com)(?:\/|$)/;
+ await page.route(safeExternal,route=>{requested=route.request().url();return route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><title>Fixture destination</title>'})});
+ for(const [route,label,expected] of [
+  ['/','Explore Renfo','https://renfo.app/'], ['/','Explore Homestead','https://homesteadcontrol.com/'],
+  ['/','Visit Reeve Money','https://reevemoney.com/'], ['/','Visit DishFork','https://dishfork.com/'],
+  ['/iwatch/','App Store','https://apps.apple.com/us/app/iwatch-movies-shows/id6751505472'],
+  ['/homestead/','App Store','https://apps.apple.com/us/app/homestead-home-assistant/id6771905390'],
+  ['/renfo/','App Store','https://apps.apple.com/us/app/renfo/id6502414968']
+ ]){await page.goto(route);requested=undefined;const action=page.getByRole('button',{name:label,exact:true});await expect(action).toHaveAttribute('data-lg-button','');await expect(action).toHaveAttribute('data-stock-destination',expected);await action.click();await expect.poll(()=>requested).toBe(expected);await expect(page).toHaveTitle('Fixture destination')}
+});

@@ -2,11 +2,11 @@
   "name": "tyler-portfolio",
   "private": true,
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro build && node scripts/build-app-icons.mjs --dist && node scripts/build-screenshots.mjs && node scripts/build-touch-icons.mjs",
+    "dev": "node scripts/build-marketing-glass.mjs && astro dev",
+    "build": "node scripts/build-marketing-glass.mjs && astro build && node scripts/build-app-icons.mjs --dist && node scripts/build-screenshots.mjs && node scripts/build-touch-icons.mjs",
     "preview": "npm run build && node scripts/preview.mjs",
     "preview:social": "npm run build && node scripts/preview.mjs --social",
-    "check:routing": "node --test cloudflare/renfo-site/worker.test.mjs cloudflare/homestead-site/worker.test.mjs tests/iwatch-friends-links.test.mjs",
+    "check:routing": "node --test cloudflare/renfo-site/worker.test.mjs cloudflare/homestead-site/worker.test.mjs tests/iwatch-friends-links.test.mjs tests/marketing-action.test.mjs",
     "check:build": "node --test tests/build.test.mjs",
     "check:metadata": "python scripts/check-search.py",
     "check:visual": "playwright test",
@@ -18,10 +18,16 @@
     "@playwright/test": "^1.64.0",
     "astro": "^7.3.8",
     "axe-core": "^4.14.0",
-    "sharp": "^0.35.5"
+    "sharp": "^0.35.5",
+    "vite": "8.4.1"
   },
   "type": "module",
   "engines": {
     "node": ">=22.12.0"
+  },
+  "dependencies": {
+    "@tygann/glasskit": "git+https://github.com/Tygann/GlassKit.git#5321183f05db482099851d00bf6942a7b0583ca2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   }
 }

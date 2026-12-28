@@ -4,7 +4,7 @@ import { ownerProfile } from './account.mjs';
 // OAuth bearer/refresh tokens are discarded; cookies remain signed, short-lived,
 // and bound to this host and the verified numeric account ID.
 const STATE='__Host-studio_oauth', SESSION='__Host-studio_session';
-const TEN_MINUTES=600000, EIGHT_HOURS=28800000;
+const TEN_MINUTES=600000, LEGACY_SESSION_AGE=28800000, SESSION_AGE=604800000;
 const te=new TextEncoder(),td=new TextDecoder();
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 const un64=s=>Uint8Array.from(atob(s.replaceAll('-','+').replaceAll('_','/')),x=>x.charCodeAt(0));
@@ -24,17 +24,17 @@ async function verify(value,env,kind,maxAge,now=Date.now()){
  try{
   if(typeof value!=='string'||value.length>2048||!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/.test(value))return null;
   const [p,s]=value.split('.');if(!await crypto.subtle.verify('HMAC',await key(env),un64(s),te.encode(p)))return null;
-  const x=JSON.parse(td.decode(un64(p)));if(x.kind!==kind||x.host!==env.STUDIO_HOST||!Number.isSafeInteger(x.iat)||!Number.isSafeInteger(x.exp)||x.exp-x.iat!==maxAge||x.iat>now||x.exp<=now)return null;return x;
+  const x=JSON.parse(td.decode(un64(p)));if(x.kind!==kind||x.host!==env.STUDIO_HOST||!Number.isSafeInteger(x.iat)||!Number.isSafeInteger(x.exp)||!(Array.isArray(maxAge)?maxAge:[maxAge]).includes(x.exp-x.iat)||x.iat>now||x.exp<=now)return null;return x;
  }catch{return null;}
 }
 export async function issueSession(env,now=Date.now(),provider=authProvider(env),user=null){
  if(!ready(env,provider))throw Error('Authentication is not configured');
  const profile=ownerProfile(user,String(env.GITHUB_OWNER_ID));
- return cookie(SESSION,await sign({kind:'session',host:env.STUDIO_HOST,sub:String(env.GITHUB_OWNER_ID),provider,iat:now,exp:now+EIGHT_HOURS,nonce:random(),...(profile?{profile}:{})},env),EIGHT_HOURS/1000);
+ return cookie(SESSION,await sign({kind:'session',host:env.STUDIO_HOST,sub:String(env.GITHUB_OWNER_ID),provider,iat:now,exp:now+SESSION_AGE,nonce:random(),...(profile?{profile}:{})},env),SESSION_AGE/1000);
 }
 export async function authenticatedSession(req,env){
  if(!onHost(req,env))return null;
- const session=await verify(getCookie(req,SESSION),env,'session',EIGHT_HOURS);
+ const session=await verify(getCookie(req,SESSION),env,'session',[SESSION_AGE,LEGACY_SESSION_AGE]);
  return session?.sub===String(env.GITHUB_OWNER_ID)&&(authProvider(env)!=='app'||session.provider==='app')?session:null;
 }
 export async function authenticated(req,env){return !!await authenticatedSession(req,env)}

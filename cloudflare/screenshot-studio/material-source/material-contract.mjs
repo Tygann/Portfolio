@@ -20,7 +20,11 @@ export const primaryTint={
  dark:{'primary-brand':'#477CBF','primary-iwatch':'#0877CC','primary-homestead':'#247F9D','primary-renfo':'#A48124'}
 };
 export const sourceColors=(theme,region)=>neutralPalettes[theme][region]||(Object.hasOwn(primaryTint[theme],region)?neutralPalettes[theme].field:undefined);
-export const primaryTintFor=(theme,region)=>({color:primaryTint[theme][region].slice(1).match(/../g).map(v=>parseInt(v,16)/255),alpha:theme==='dark'?.88:.94});
+export const primaryTintFor=(theme,region)=>{
+ const rgb=primaryTint[theme][region].slice(1).match(/../g).map(v=>parseInt(v,16)/255);
+ const y=rgb.reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
+ return {color:rgb.map(v=>Math.max(0,Math.min(1,(y+(v-y)*1.35)*(theme==='dark'?.56:.42)))),alpha:theme==='dark'?.96:.94};
+};
 // Same genuine dark-primary sheen calibration as public marketing controls;
 // the darker tinted center keeps the now-white foreground readable.
 export const darkPrimarySheen=.36;

@@ -1,4 +1,4 @@
-import {glassMaterial} from './glass-material.mjs';
+import {stockAsset} from './stock-assets.mjs';
 import {appearanceHash} from './appearance.mjs';
 import { resolveOwnerProfile,resolveOwnerAvatar } from './account.mjs';
 import { page, client, styles } from './ui.mjs';
@@ -11,6 +11,10 @@ const APPS=['iwatch','homestead','renfo'], HEX=/^[0-9a-f]{64}$/;
 const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','x-frame-options':'DENY','content-security-policy':"default-src 'none'; script-src 'self' '"+appearanceHash+"'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"};
 const reply=(data,status=200,type='application/json')=>new Response(type==='application/json'?JSON.stringify(data):data,{status,headers:{...headers,'content-type':type}});
 const fail=(message,status)=>reply({error:message},status);
+// Approved compatibility policy applies only to authenticated Studio HTML.
+// Static styles are exact upstream hashes; scripts and all other trust boundaries remain unchanged.
+const studioCsp=headers['content-security-policy'].replace("style-src 'self'","style-src 'self' 'sha256-6pIFrmz81E9YAQ3Z3aHBUcat60DKx2NbPnYTs4PZJuo=' 'sha256-+9Fm//gYzEEthR1tPCcoVUx5jIOlK5TxVZ9ErDcnux4=' 'sha256-a6WMclfIoksdhpqioFlADK8u9ZrtUJT1M7wlWQXhcqo='; style-src-attr 'unsafe-inline'").replace("img-src 'self'","img-src 'self' data: blob:")+"; worker-src 'self' blob:";
+const studioPage=data=>new Response(data,{status:200,headers:{...headers,'content-type':'text/html; charset=utf-8','content-security-policy':studioCsp}});
 const sha=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,'0')).join('');
 const batchPath=(app,id)=>'studio/batches/'+app+'/'+id;
 const assetPath=p=>typeof p==='string'&&p.length<=300&&!p.startsWith('/')&&!p.includes('\\')&&p.split('/').every(x=>x&&x!=='.'&&x!=='..'&&!/[\x00-\x1f\x7f]/.test(x));
@@ -130,12 +134,10 @@ export default {async fetch(request,env,ctx){
     const record={requestId:crypto.randomUUID(),action:'smoke'};return reply(await dispatchRequest(env,record),202);
   }
   if(request.method!=='GET')return fail('Method not allowed',405);
-  if(path==='/'||APPS.some(a=>path==='/'+a))return reply(page.replace('<!-- studio-build-label -->',studioBuildLabel(env.STUDIO_VERSION_METADATA)).replace('<!-- studio-diagnostic-menu -->',smokeReady(env)?smokeMenu:'').replace('<!-- studio-diagnostic-dialog -->',smokeReady(env)?smokeControl:'').replace('data-capture-ready="false"','data-capture-ready="'+(env.STUDIO_DISPATCH_ENABLED==='true'&&dispatchConfigured(env)&&actionEnabled(env,'capture'))+'"').replace('data-website-ready="false"','data-website-ready="'+(env.STUDIO_DISPATCH_ENABLED==='true'&&dispatchConfigured(env)&&actionEnabled(env,'website'))+'"').replace('data-appstore-ready="false"','data-appstore-ready="'+(env.STUDIO_DISPATCH_ENABLED==='true'&&dispatchConfigured(env)&&actionEnabled(env,'appstore'))+'"'),200,'text/html; charset=utf-8');
+  if(path==='/'||APPS.some(a=>path==='/'+a))return studioPage(page.replace('<!-- studio-build-label -->',studioBuildLabel(env.STUDIO_VERSION_METADATA)).replace('<!-- studio-diagnostic-menu -->',smokeReady(env)?smokeMenu:'').replace('<!-- studio-diagnostic-dialog -->',smokeReady(env)?smokeControl:'').replace('data-capture-ready="false"','data-capture-ready="'+(env.STUDIO_DISPATCH_ENABLED==='true'&&dispatchConfigured(env)&&actionEnabled(env,'capture'))+'"').replace('data-website-ready="false"','data-website-ready="'+(env.STUDIO_DISPATCH_ENABLED==='true'&&dispatchConfigured(env)&&actionEnabled(env,'website'))+'"').replace('data-appstore-ready="false"','data-appstore-ready="'+(env.STUDIO_DISPATCH_ENABLED==='true'&&dispatchConfigured(env)&&actionEnabled(env,'appstore'))+'"'));
   if(path==='/client.js')return reply(client,200,'text/javascript; charset=utf-8');
   if(path==='/style.css')return reply(styles,200,'text/css; charset=utf-8');
-  // Fixed synthetic neutral material assets: same authenticated, no-store policy.
-  const material=path.match(/^\/ui\/glass\/((?:dark|light)-(?:pill|circle|selector|menu|download|primary-(?:brand|iwatch|homestead|renfo))\.webp)$/);
-  if(material){const pixels=glassMaterial(material[1]);return pixels?reply(pixels,200,'image/webp'):fail('Material not found',404);}
+  const stock=path.match(/^\/ui\/stock\/([A-Za-z0-9_.-]+\.js)$/);if(stock){const code=stockAsset(stock[1]);return code===null?fail('Stock asset not found',404):reply(code,200,'text/javascript; charset=utf-8');}
   if(path==='/api/account')return reply(await resolveOwnerProfile(session.sub,session.profile));
   if(path==='/api/account/avatar'){const avatar=await resolveOwnerAvatar(session.sub);return reply(avatar.bytes,200,avatar.type);}
 

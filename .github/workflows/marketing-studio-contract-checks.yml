@@ -34,12 +34,17 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: python -m pip install -r scripts/marketing-screenshots/requirements.txt
+      - name: Rebuild pinned stock Studio assets
+        run: |
+          npm ci --prefix cloudflare/screenshot-studio/stock-source
+          npm run build --prefix cloudflare/screenshot-studio/stock-source
+          git diff --exit-code -- cloudflare/screenshot-studio/stock-assets.mjs
       - name: Worker, authentication, and private state contracts
         run: node --test cloudflare/screenshot-studio/{auth,archive,import,dispatch,worker,icon-proxy,account,build-identity}.test.mjs
       - name: Desktop and mobile review screens with synthetic batches
         run: |
           export CHROMIUM_PATH=$(node -e "console.log(require('playwright').chromium.executablePath())")
-          node --test cloudflare/screenshot-studio/browser.test.mjs
+          node --test --test-concurrency=1 cloudflare/screenshot-studio/browser.test.mjs cloudflare/screenshot-studio/stock-browser.test.mjs
       - name: Native capture and delivery source tests
         working-directory: scripts/marketing-screenshots
         run: python -m unittest discover -s tests

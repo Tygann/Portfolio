@@ -112,7 +112,7 @@ test('Studio header uses the canonical Studio mark and keeps Workflow Status beh
  const f=await setup();const html=await (await f.fetch('/')).text();
  assert.match(html,/class="brand"[^>]*><span class="brand-mark" aria-hidden="true"><svg/);
  assert.match(html,/<dialog id="workflowDialog" aria-labelledby="workflowTitle">/);assert.doesNotMatch(html,/<details class="troubleshooting">/);
- assert.match(html,/>Sign Out<\/button>/);
+ assert.match(html,/id="accountStock"/);assert.match(await (await f.fetch('/client.js')).text(),/label:'Sign Out'/);
  assert.doesNotMatch(html,/class="private"/);
  assert.doesNotMatch(html,/id="verifyWorkflow"/);
  assert.equal((await f.fetch('/icons/me.png',{},false)).status,401);
@@ -173,45 +173,8 @@ test('Home Screen icon uses the generic Studio artwork on login and dashboard wi
  for(const path of ['/apple-touch-icon.png/private','/apple-touch-icon.png/../api/batches/iwatch','/icons/me.png','/api/account/avatar','/api/batches/iwatch'])assert.equal((await f.fetch(path,{},false)).status,401);
 });
 
-test('authenticated build labels reflect the executing Worker version, not latest public state', async()=>{const f=await setup();f.env.STUDIO_VERSION_METADATA={tag:'studio-build-61-c32df19'};const a=await f.fetch('/');assert.equal(a.status,200);assert.match(await a.text(),/id="studioBuild" class="studio-build">Build 61 · c32df19<\/p>/);assert.match(a.headers.get('cache-control'),/no-store/);const signedOut=await f.fetch('/',{},false);assert.equal(signedOut.status,401);assert.doesNotMatch(await signedOut.text(),/Build 61/);f.env.STUDIO_VERSION_METADATA={timestamp:'2026-12-24T19:53:05Z'};assert.match(await (await f.fetch('/iwatch')).text(),/Build 20261224\.195305<\/p>/);delete f.env.STUDIO_VERSION_METADATA;assert.match(await (await f.fetch('/')).text(),/Build unavailable<\/p>/);});
+test('authenticated build labels reflect the executing Worker version, not latest public state', async()=>{const f=await setup();f.env.STUDIO_VERSION_METADATA={tag:'studio-build-61-c32df19'};const a=await f.fetch('/');assert.equal(a.status,200);assert.match(await a.text(),/id="studioBuild" hidden>Build 61 · c32df19<\/span>/);assert.match(a.headers.get('cache-control'),/no-store/);const signedOut=await f.fetch('/',{},false);assert.equal(signedOut.status,401);assert.doesNotMatch(await signedOut.text(),/Build 61/);f.env.STUDIO_VERSION_METADATA={timestamp:'2026-12-24T19:53:05Z'};assert.match(await (await f.fetch('/iwatch')).text(),/Build 20261224\.195305<\/span>/);delete f.env.STUDIO_VERSION_METADATA;assert.match(await (await f.fetch('/')).text(),/Build unavailable<\/span>/);});
 
-test('baked neutral glass material is exact, fixed, authenticated and no-store',async()=>{
- const f=await setup(), manifest=JSON.parse(readFileSync(new URL('./material-source/manifest.json',import.meta.url),'utf8'));
- assert.equal(manifest.schemaVersion,1);assert.equal(manifest.entries.length,18);
- assert.equal(manifest.entries.filter(e=>e.region.startsWith("primary-")).length,8);
- const digest=b=>createHash('sha256').update(b).digest('hex');
- const {default:sharp}=await import('sharp');
- const lum=rgb=>rgb.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);
+test('obsolete baked material routes are not served',async()=>{const f=await setup();assert.equal((await f.fetch('/ui/glass/light-pill.webp')).status,404);assert.equal((await f.fetch('/ui/glass/light-pill.webp',{},false)).status,401)});
 
- assert.equal(digest(readFileSync(new URL('./material-source/engine.ts',import.meta.url))),manifest.upstream.engineSha256);
- assert.equal(digest(readFileSync(new URL('./material-source/glass-surface.tsx',import.meta.url))),manifest.upstream.faceSourceSha256);
- for(const entry of manifest.entries){
-  const route='/ui/glass/'+entry.output.path.split('/').at(-1);
-  assert.equal((await f.fetch(route,{},false)).status,401);
-  const r=await f.fetch(route);assert.equal(r.status,200);assert.equal(r.headers.get('content-type'),'image/webp');assert.equal(r.headers.get('cache-control'),'private, no-store');
-  assert.match(r.headers.get('content-security-policy'),/img-src 'self';/);
-  const data=Buffer.from(await r.arrayBuffer());assert.equal(data.length,entry.output.bytes);assert.equal(digest(data),entry.output.sha256);assert.equal(data.subarray(8,12).toString(),'WEBP');
-  if(entry.region.startsWith('primary-')&&entry.region!=='primary-brand')assert.deepEqual(data,readFileSync(new URL('../../public/icons/glass/v1/'+entry.output.path.split('/').at(-1),import.meta.url)),'exact same canonical public/Studio app accent plate');if(entry.region==='primary-brand'){assert.equal(entry.sourceTexture.sheen,.36);assert.equal(entry.sourceTexture.tint.alpha,entry.theme==='dark'?.96:.94);assert.ok(entry.sourceTexture.tint.color[2]>entry.sourceTexture.tint.color[1]&&entry.sourceTexture.tint.color[1]>entry.sourceTexture.tint.color[0],'shared native-inspired blue pigment')}
-  if(entry.region.startsWith('primary-')){
-   assert.equal(entry.sourceTexture.opticalDark,entry.theme==='dark','tinted material uses actual theme optics');
-   assert.ok(entry.sourceTexture.tint.alpha>0&&entry.sourceTexture.tint.alpha<1,'explicit genuine shader tint parameter');
-   assert.equal(entry.sourceTexture.tint.color.length,3);
-   const {data:rgba,info}=await sharp(data).ensureAlpha().raw().toBuffer({resolveWithObject:true});
-   assert.equal(digest(rgba),entry.output.pixelSha256);
-   const text=lum([255,255,255]);
-   for(let y=20;y<info.height-20;y++)for(let x=44;x<info.width-44;x++){
-    const i=(y*info.width+x)*4,backdrop=lum([...rgba.subarray(i,i+3)]);
-    assert.equal(rgba[i+3],255,'label-safe plate remains fully private opaque');
-    assert.ok((Math.max(text,backdrop)+.05)/(Math.min(text,backdrop)+.05)>=4.5,'actual tinted material label contrast '+route);
-   }
-   const at=y=>[...rgba.subarray((y*info.width+Math.floor(info.width/2))*4,(y*info.width+Math.floor(info.width/2))*4+4)],edge=at(0),body=at(Math.floor(info.height/2)),bg=entry.theme==='dark'?[25,26,28]:[248,247,244];
-   if(entry.theme==='dark'){assert.equal(entry.sourceTexture.sheen,.36,'genuine calibrated dark sheen');const [r,g,b]=body;if(entry.region==='primary-renfo')assert.ok(r>g&&g>b,'retain dark Renfo gold');else assert.ok(b>r&&b>=g,'retain blue/cyan semantic hue')};
-   const composite=edge.slice(0,3).map((v,i)=>v*edge[3]/255+bg[i]*(1-edge[3]/255));
-   assert.ok((lum(composite)+.05)/(lum(body.slice(0,3))+.05)>=(entry.theme==='dark'?1.5:1.8),'directional rim remains visible on actual theme background '+route);
-  }
-
- }
- assert.equal((await f.fetch('/ui/glass/dark-unknown.webp')).status,404);
- assert.equal((await f.fetch('/ui/glass/light-pill.webp',{method:'POST'})).status,405);
- assert.doesNotMatch(await (await f.fetch('/',{},false)).text(),/\/ui\/glass\//);
-});
+test('stock GlassKit runtime chunks are authenticated, exact allowlist and preview policy is scoped',async()=>{const f=await setup();const {stockHashes}=await import('./stock-assets.mjs');assert.ok(Object.keys(stockHashes).length>=2);for(const [name,digest] of Object.entries(stockHashes)){const path='/ui/stock/'+name;assert.equal((await f.fetch(path,{},false)).status,401);const response=await f.fetch(path);assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'private, no-store');assert.match(response.headers.get('content-type'),/^text\/javascript/);const actual=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await response.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');assert.equal(actual,digest)}assert.equal((await f.fetch('/ui/stock/unlisted.js')).status,404);const page=await f.fetch('/'),csp=page.headers.get('content-security-policy');assert.ok(csp.includes("worker-src 'self' blob:"));assert.ok(csp.includes("style-src-attr 'unsafe-inline'"));assert.ok(csp.includes("img-src 'self' data: blob:"));assert.match(csp,/script-src 'self' 'sha256-[A-Za-z0-9+/=]+';/);assert.ok(csp.includes("connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"));assert.ok(!(await f.fetch('/',{},false)).headers.get('content-security-policy').includes('blob:'));assert.ok(!(await f.fetch('/api/batches/iwatch')).headers.get('content-security-policy').includes('blob:'))});

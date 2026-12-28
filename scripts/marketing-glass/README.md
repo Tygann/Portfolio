@@ -18,8 +18,7 @@ shader’s explicit tint parameter, with the current theme tone and fixed
 neutral synthetic field, rather than an inverse-tone colored backdrop. The
 public primary faces use the upstream sheen parameter at .36 in both
 appearances to retain genuine directional highlights when CSS rasterization
-samples the specular rim at DPR1. Light label-safe center colors are unchanged;
-dark tint inputs are richer semantic hues with white-label contrast verified.
+samples the specular rim at DPR1. The v5 translucent primary recipe deepens the existing semantic pigment in the actual offline shader (not a CSS-darkened rim). A single 70% light / 74% dark optical face over a transparent native blurred backdrop transmits 30% / 26% real backdrop color; the dark pigment is calibrated richer to preserve accent identity, with no additional dark solid layer. White labels remain contrast safe over worst-case white backgrounds, including engines that ignore backdrop brightness.
 The light circle uses a separate, slightly cooler/darker owned neutral plate and upstream .46 directional sheen; use `--circle-only` for a bounded neutral correction.
 Fully round 56px floating header geometry uses a 28px radius and 26/28px slices.
 MIT license and frosted notice accompany the shipped output.

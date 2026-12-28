@@ -40,7 +40,15 @@ export const headerPalettes={
  }
 };
 export const sourceColors=(theme,region)=>region==='circle'?(theme==='light'?['#C0CAD3','#C6CDD4','#B8C1CA']:neutralPalettes.dark.field):neutralPalettes[theme][region]||headerPalettes[theme][region]||(Object.hasOwn(primaryTint[theme],region)?neutralPalettes[theme].field:undefined);
-export const primaryTintFor=(theme,region)=>({color:primaryTint[theme][region].slice(1).match(/../g).map(v=>parseInt(v,16)/255),alpha:theme==='dark'?.96:.94});
+// A translucent face must retain white-label contrast even over a pure white
+// backdrop and engines that cannot apply backdrop brightness. Use the same
+// semantic palette but deepen its pigment before the actual optical render.
+// Unlike darkening the painted layer with CSS, this leaves shader sheen intact.
+export const primaryTintFor=(theme,region)=>{
+ const rgb=primaryTint[theme][region].slice(1).match(/../g).map(v=>parseInt(v,16)/255);
+ const y=rgb.reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
+ return {color:rgb.map(v=>Math.max(0,Math.min(1,(y+(v-y)*1.35)*(theme==='dark'?.56:.42)))),alpha:theme==='dark'?.96:.94};
+};
 // Public CSS nine-slices can downsample a half-pixel specular rim at DPR1.
 // Preserve actual shader sheen across the first 6px of the optical face in both appearances,
 // not a second CSS border or shadow. Label-safe center values are unchanged.

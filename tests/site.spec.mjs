@@ -6,6 +6,68 @@ const require = createRequire(import.meta.url);
 const axePath = require.resolve('axe-core/axe.min.js');
 const routes = ['', 'renfo/', 'homestead/', 'iwatch/', 'iwatch/privacy/', 'iwatch/support/', 'iwatch/legal/', 'renfo/support/', 'renfo/privacy/', 'renfo/legal/', 'homestead/support/', 'homestead/privacy/', 'homestead/legal/'];
 
+// Axe's contrast rule does not composite a translucent border-image pseudo-face.
+// Preserve the complete axe result for every route, and replace only this exact
+// known false-positive with measurements of the actual text backdrop pixels.
+async function verifyCompositedContrast(page, locator, theme) {
+  await locator.scrollIntoViewIfNeeded();
+  await page.mouse.move(0,0);
+  const inspect=()=>locator.evaluate(e=>{
+    const style=getComputedStyle(e), face=getComputedStyle(e,'::after');
+    const text=[];const walker=document.createTreeWalker(e,NodeFilter.SHOW_TEXT);
+    for(let n=walker.nextNode();n;n=walker.nextNode())if(n.textContent.trim()){
+      const range=document.createRange();range.selectNodeContents(n);
+      const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0).map(r=>({x:r.x,y:r.y,w:r.width,h:r.height}));
+      if(rects.length)text.push({color:getComputedStyle(n.parentElement).color,rects});
+    }
+    const b=e.getBoundingClientRect();return {label:e.innerText,style:e.getAttribute('style'),children:[...e.querySelectorAll('*')].map(c=>c.getAttribute('style')),text,box:{x:b.x,y:b.y,w:b.width,h:b.height},fg:style.color,bg:style.backgroundColor,face:face.borderImageSource,content:face.content,opacity:Number(face.opacity),isPrimary:e.matches('a.button,.nav-links > a.pill'),shadow:style.boxShadow,ready:document.documentElement.dataset.siteGlassReady,quiet:document.documentElement.hasAttribute('data-site-glass-quiet')};
+  });
+  const normal=await inspect();
+  // Only exact actual rendered material links qualify: ordinary/fallback
+  // color-contrast failures still fail the original scan below.
+  expect(normal.isPrimary).toBe(true);expect(normal.ready).toBe(theme);expect(normal.quiet).toBe(false);
+  expect(normal.bg).toBe('rgba(0, 0, 0, 0)');expect(normal.fg).toBe('rgb(255, 255, 255)');
+  expect(normal.face).toMatch(/\/icons\/glass\/v1\/(light|dark)-primary-[a-z-]+\.webp/);expect(normal.content).not.toBe('none');expect(normal.opacity).toBeLessThan(1);expect(normal.shadow).toBe('none');
+  const channel=v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4};
+  const luminance=rgb=>rgb.reduce((a,v,i)=>a+channel(v)*[.2126,.7152,.0722][i],0);
+  async function measure(state) {
+    await locator.evaluate(e=>Promise.all(e.getAnimations({subtree:true}).map(a=>a.finished.catch(()=>{}))));const actual=await inspect();expect(actual.text.length).toBeGreaterThan(0);expect(actual.text.every(t=>t.color==='rgb(255, 255, 255)')).toBe(true);
+    const before=await sharp(await locator.screenshot({animations:'disabled',scale:'css'})).removeAlpha().raw().toBuffer({resolveWithObject:true});
+    let after;
+    try {
+      // Hide glyphs only; preserve identical real geometry, shader and backdrop.
+      await locator.evaluate(e=>{e.style.setProperty('-webkit-text-fill-color','transparent','important');for(const c of e.querySelectorAll('*'))c.style.setProperty('-webkit-text-fill-color','transparent','important')});
+      after=await sharp(await locator.screenshot({animations:'disabled',scale:'css'})).removeAlpha().raw().toBuffer({resolveWithObject:true});
+    } finally {await locator.evaluate((e,a)=>{a.style===null?e.removeAttribute('style'):e.setAttribute('style',a.style);[...e.querySelectorAll('*')].forEach((c,i)=>a.children[i]===null?c.removeAttribute('style'):c.setAttribute('style',a.children[i]))},actual)}
+    expect(after.info.width).toBe(before.info.width);expect(after.info.height).toBe(before.info.height);
+    const {width,height,channels}=after.info;let min=Infinity,pixels=0;
+    for(const {rects} of actual.text)for(const r of rects){
+      const x0=Math.max(0,Math.floor((r.x-actual.box.x)*width/actual.box.w)-1),x1=Math.min(width,Math.ceil((r.x+r.w-actual.box.x)*width/actual.box.w)+1);
+      const y0=Math.max(0,Math.floor((r.y-actual.box.y)*height/actual.box.h)-1),y1=Math.min(height,Math.ceil((r.y+r.h-actual.box.y)*height/actual.box.h)+1);
+      for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+        const i=(y*width+x)*channels;const back=[...after.data.subarray(i,i+3)],front=[...before.data.subarray(i,i+3)];
+        // Measure all pixels inside the label bounds, including whitespace.
+        // The glyph-difference count independently proves text was rendered and
+        // hidden; it does not filter which underlying pixels meet contrast.
+        min=Math.min(min,1.05/(luminance(back)+.05));
+        if(front.every((v,j)=>v>=back[j])&&Math.max(...front.map((v,j)=>v-back[j]))>=20)pixels++;
+      }
+    }
+    expect(pixels,actual.label+' '+state+' measurable actual glyph pixels').toBeGreaterThan(8);
+    if(min<4.5)console.log('contrast failure diagnostic',JSON.stringify({label:actual.label,state,min,box:actual.box,text:actual.text,center:[...after.data.subarray((Math.floor(height/2)*width+Math.floor(width/2))*channels,(Math.floor(height/2)*width+Math.floor(width/2))*channels+3)]}));
+    expect(min,actual.label+' '+state+' actual composed text contrast').toBeGreaterThanOrEqual(4.5);
+    const center=[...after.data.subarray((Math.floor(height/2)*width+Math.floor(width/2))*channels,(Math.floor(height/2)*width+Math.floor(width/2))*channels+3)];
+    console.log('Composited contrast (axe pseudo-face diagnostic)',JSON.stringify({theme,label:actual.label,state,min,pixels,opacity:actual.opacity,center}));
+    return {opacity:actual.opacity,center};
+  }
+  const resting=await measure('normal');
+  await locator.hover();const hovered=await measure('hover');
+  // Hold the real active state; move outside before releasing so no link opens.
+  try{await page.mouse.down();await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));expect(await locator.evaluate(e=>e.matches(':active'))).toBe(true);const pressed=await measure('active');expect(pressed.opacity).toBeGreaterThan(hovered.opacity);expect(hovered.opacity).toBeGreaterThan(resting.opacity);expect(Math.max(...pressed.center.map((v,i)=>Math.abs(v-hovered.center[i]))),'visible press changes the actual material pixels').toBeGreaterThanOrEqual(4)}finally{await page.mouse.move(0,0);await page.mouse.up()}
+  await locator.focus();await measure('focus');await locator.evaluate(e=>e.blur());
+}
+
+
 for (const width of [1440, 390, 320]) for (const theme of ['light', 'dark']) for (const route of routes) {
   test(`${route || 'portfolio'} ${width}px ${theme}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
@@ -36,7 +98,20 @@ for (const width of [1440, 390, 320]) for (const theme of ['light', 'dark']) for
     const violations = await page.evaluate(async () => (await axe.run(document, {
       runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
     })).violations.map(v => ({ id: v.id, targets: v.nodes.map(n => n.target) })));
-    expect(violations).toEqual([]);
+    const unresolved=[];
+    for(const violation of violations){
+      const remaining=[];
+      for(const target of violation.targets){
+        const eligible=violation.id==='color-contrast'&&target.length===1;
+        if(!eligible){remaining.push(target);continue}
+        const flagged=page.locator(target[0]);
+        const exact=await flagged.evaluateAll(els=>els.length>0&&els.every(e=>e.matches('a.button,.nav-links > a.pill')&&getComputedStyle(e).backgroundColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(e,'::after').borderImageSource.includes('-primary-')&&getComputedStyle(e,'::after').content!=='none'));
+        if(!exact){remaining.push(target);continue}
+        for(const control of await flagged.all())await verifyCompositedContrast(page,control,theme);
+      }
+      if(remaining.length)unresolved.push({...violation,targets:remaining});
+    }
+    expect(unresolved).toEqual([]);
     await mkdir('.codex-previews', { recursive: true });
     await page.screenshot({ path: `.codex-previews/${testInfo.project.name}-${route.replaceAll('/', '-') || 'portfolio-'}${width}-${theme}.png` });
     if (!route) {
@@ -45,6 +120,31 @@ for (const width of [1440, 390, 320]) for (const theme of ['light', 'dark']) for
     }
   });
 }
+
+test('shared primary material keeps real contrast through pointer interaction in both appearances', async ({page})=>{
+  test.setTimeout(120_000); // 14 real controls, four states, two appearances.
+  await page.setViewportSize({width:1440,height:900});
+  for(const theme of ['light','dark'])for(const route of ['/','/iwatch/','/homestead/','/renfo/']){
+    await page.emulateMedia({colorScheme:theme});await page.goto(route);
+    await expect.poll(()=>page.locator('html').getAttribute('data-site-glass-ready')).toBe(theme);
+    for(const control of await page.locator('.nav-links > a.pill,a.button').all())if(await control.isVisible())await verifyCompositedContrast(page,control,theme);
+  }
+});
+
+test('composited contrast proof rejects a real failing optical surface and preserves fallback axe', async ({ page }) => {
+  await page.emulateMedia({colorScheme:'light',reducedMotion:'reduce'});await page.goto('/');
+  await expect.poll(()=>page.locator('html').getAttribute('data-site-glass-ready')).toBe('light');
+  const control=page.locator('.nav-links > a.pill');await expect(control).toBeVisible();
+  // A retained genuine face with insufficient opacity really becomes unreadable.
+  await control.evaluate(e=>e.style.setProperty('--site-primary-face-opacity','.40','important'));
+  await expect(verifyCompositedContrast(page,control,'light')).rejects.toThrow(/actual composed text contrast/);
+  await control.evaluate(e=>e.style.removeProperty('--site-primary-face-opacity'));
+  await page.emulateMedia({colorScheme:'light',contrast:'more',reducedMotion:'reduce'});await page.reload();
+  await expect.poll(()=>control.evaluate(e=>getComputedStyle(e,'::after').content)).toBe('none');
+  await page.addScriptTag({path:axePath});
+  const violations=await page.evaluate(async()=>(await axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa','wcag22aa']}})).violations.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)})));
+  expect(violations).toEqual([]);
+});
 
 test('preview excludes repository documents, source artwork, and authoring tools', async ({ request }) => {
   for (const path of ['/AGENTS.md', '/package.json', '/docs/resume/tyler-keegan-resume.docx',
@@ -260,8 +360,8 @@ test('baked glass surfaces preserve public actions, header geometry, and fallbac
           if (!(await el.isVisible())) continue;
           const p=await paint(el,'::after');
           if(p.neutral){expect(p.bg).not.toBe('rgba(0, 0, 0, 0)');expect(p.backingClip).toBe('content-box');expect(p.filter).toBe('none');expect(p.opacity).toBe(1);}
-          else if(p.contact){expect(p.bg).toBe('rgba(0, 0, 0, 0)');expect(p.filter).toBe('none');expect(p.opacity).toBeLessThan(1);expect(p.insetBacking.bg).toBe('rgba(0, 0, 0, 0.54)');expect(p.insetBacking.filter).toContain('blur');expect(p.insetBacking.pointer).toBe('none');expect(p.insetBacking.shadow).toBe('none');expect(p.insetBacking.top).toBe('0px');expect(p.insetBacking.bottom).toBe('0px');}
-          else{expect(p.bg).toBe('rgba(0, 0, 0, 0.54)');expect(p.filter).toContain('blur');expect(p.opacity).toBeLessThan(1);}
+          else if(p.contact){expect(p.bg).toBe('rgba(0, 0, 0, 0)');expect(p.filter).toBe('none');expect(p.opacity).toBeLessThan(1);expect(p.insetBacking.bg).toBe('rgba(0, 0, 0, 0)');expect(p.insetBacking.filter).toContain('blur');expect(p.insetBacking.pointer).toBe('none');expect(p.insetBacking.shadow).toBe('none');expect(p.insetBacking.top).toBe('0px');expect(p.insetBacking.bottom).toBe('0px');}
+          else{expect(p.bg).toBe('rgba(0, 0, 0, 0)');expect(p.filter).toContain('blur');expect(p.opacity).toBeLessThan(1);}
           expect(p.image).toContain('/icons/glass/v1/'+theme+'-');
           expect(p.pointer).toBe('none');
           expect(p.shadow).toBe('none');
@@ -434,7 +534,7 @@ test('public primary actions render genuine tinted optical depth and readable la
       if(path!==route){await p.goto(path);await expect.poll(()=>p.locator('html').getAttribute('data-site-glass-ready')).toBe(theme);route=path;}
       const el=p.locator(selector).first();await el.scrollIntoViewIfNeeded();
       const actual=await el.evaluate(e=>({href:e.getAttribute('href'),color:getComputedStyle(e).color.match(/[0-9.]+/g).slice(0,3).map(Number),image:getComputedStyle(e,'::after').borderImageSource,shadow:getComputedStyle(e).boxShadow,old:e.getAttribute('style')}));
-      expect(actual.href).toBeTruthy();expect(actual.image).toContain(`${theme}-${material}.webp?v=4`);expect(actual.color).toEqual([255,255,255]);expect(actual.shadow).toBe('none');
+      expect(actual.href).toBeTruthy();expect(actual.image).toContain(`${theme}-${material}.webp?v=5`);expect(actual.color).toEqual([255,255,255]);expect(actual.shadow).toBe('none');
       // Temporarily hide only glyph paint, retaining geometry and actual CSS
       // optical face. Sample the real browser's label-safe region and rim.
       let data,info;try{await el.evaluate(e=>e.style.setProperty('color','transparent','important'));({data,info}=await sharp(await el.screenshot({animations:'disabled'})).removeAlpha().raw().toBuffer({resolveWithObject:true}));}finally{await el.evaluate((e,style)=>{if(style===null)e.removeAttribute('style');else e.setAttribute('style',style)},actual.old);}
@@ -451,11 +551,11 @@ test('public primary actions render genuine tinted optical depth and readable la
       const opPixel=(x,y)=>[...opaque.data.subarray((y*opaque.info.width+x)*opaque.info.channels,(y*opaque.info.width+x)*opaque.info.channels+3)];
       const opBody=[];for(let y=cy-5*dpr;y<=cy+5*dpr;y++)for(let x=mid-5*dpr;x<=mid+5*dpr;x++)opBody.push(opPixel(x,y));
       const opLum=opBody.reduce((a,v)=>a+lum(v),0)/opBody.length;let opRim=0;for(let y=0;y<6*dpr;y++){const row=[];for(let x=mid-5*dpr;x<=mid+5*dpr;x++)row.push(lum(opPixel(x,y)));opRim=Math.max(opRim,row.reduce((a,v)=>a+v,0)/row.length)}
-      const opaqueDepth=(opRim+.05)/(opLum+.05);expect(opaqueDepth,`unchanged opaque source ${theme} ${width} ${material}`).toBeGreaterThanOrEqual(theme==='dark'?1.25:1.8);
+      const opaqueDepth=(opRim+.05)/(opLum+.05);expect(opaqueDepth,`genuine opaque optical source ${theme} ${width} ${material}`).toBeGreaterThanOrEqual(theme==='dark'?1.25:1.8);
       const center=values.reduce((v,rgb)=>v.map((n,i)=>n+rgb[i]/values.length),[0,0,0]);
       if(theme==='dark'){
         const sat=(Math.max(...center)-Math.min(...center))/Math.max(...center);
-        if(material.includes('renfo')){const opaqueCenter=opBody.reduce((n,rgb)=>n+rgb[0]/opBody.length,0);expect(opaqueCenter,material+' unchanged richer opaque gold').toBeGreaterThanOrEqual(137);expect(sat,material+' golden chroma').toBeGreaterThanOrEqual(.8);expect(center[0]).toBeGreaterThan(center[1]);expect(center[1]).toBeGreaterThan(center[2]);}
+        if(material.includes('renfo')){const opaqueCenter=opBody.reduce((n,rgb)=>n+rgb[0]/opBody.length,0);expect(opaqueCenter,material+' retains gold pigment').toBeGreaterThanOrEqual(50);expect(sat,material+' golden chroma').toBeGreaterThanOrEqual(.8);expect(center[0]).toBeGreaterThan(center[1]);expect(center[1]).toBeGreaterThan(center[2]);}
         else if(/brand|iwatch|homestead/.test(material))expect(sat,material+' clear blue/teal hue').toBeGreaterThanOrEqual(.72);
       }
       console.log('Primary optical paint',JSON.stringify({theme,width,dpr,material,selector,depth,minContrast:minimum}));
@@ -470,7 +570,7 @@ test('public primary actions render genuine tinted optical depth and readable la
     }finally{if(mobile)await mobile.close();}
   }
   expect(new Set(materialRequests.map(u=>u.pathname)).size).toBe(18);
-  expect(materialRequests.every(u=>u.search==='?v=4'),'preload and CSS must both bypass stale original primary assets').toBe(true);
+  expect(materialRequests.every(u=>u.search==='?v=5'),'preload and CSS must both bypass stale original primary assets').toBe(true);
 });
 
 test('app marketing header has proportional controls in normal and floating states', async ({ page }) => {
@@ -480,11 +580,11 @@ test('app marketing header has proportional controls in normal and floating stat
     await page.goto(route);await expect.poll(()=>page.locator('html').getAttribute('data-site-glass-ready')).toBe(theme);
     for(const [width,height] of [[1440,900],[390,900],[320,900],[844,390]]){
       await page.setViewportSize({width,height});
-      let originalHeight;
+      let originalHeight,originalControlPositions;
       for(const floating of [false,true]){
         await page.evaluate(y=>scrollTo(0,y),floating?650:0);
         if(floating)await expect(page.locator('.nav')).toHaveClass(/nav-floating/);else await expect(page.locator('.nav')).not.toHaveClass(/nav-floating/);
-        const geometry=await page.locator('.nav-inner').evaluate(h=>{const box=e=>{const r=e.getBoundingClientRect();return {h:r.height,w:r.width,cY:r.top+r.height/2,left:r.left,right:r.right}};const brand=h.querySelector('.nav-name .tile'),name=h.querySelector('.nav-name'),appearance=h.querySelector('.appearance-trigger'),action=h.querySelector('.nav-links > .pill');return {host:box(h),brand:box(brand),name:box(name),appearance:box(appearance),action:box(action),appearanceFace:getComputedStyle(appearance,'::before').backgroundImage,appearancePointer:getComputedStyle(appearance,'::before').pointerEvents,appearanceShadow:getComputedStyle(appearance).boxShadow,actionHref:action.getAttribute('href'),filter:getComputedStyle(h).backdropFilter,hostRadius:parseFloat(getComputedStyle(h).borderTopLeftRadius),faceClip:getComputedStyle(h,'::before').clipPath};});
+        const geometry=await page.locator('.nav-inner').evaluate(h=>{const box=e=>{const r=e.getBoundingClientRect();return {h:r.height,w:r.width,cY:r.top+r.height/2,left:r.left,right:r.right,top:r.top,bottom:r.bottom}};const brand=h.querySelector('.nav-name .tile'),name=h.querySelector('.nav-name'),appearance=h.querySelector('.appearance-trigger'),action=h.querySelector('.nav-links > .pill');return {host:box(h),brand:box(brand),name:box(name),appearance:box(appearance),action:box(action),appearanceFace:getComputedStyle(appearance,'::before').backgroundImage,appearancePointer:getComputedStyle(appearance,'::before').pointerEvents,appearanceShadow:getComputedStyle(appearance).boxShadow,actionHref:action.getAttribute('href'),filter:getComputedStyle(h).backdropFilter,hostRadius:parseFloat(getComputedStyle(h).borderTopLeftRadius),faceClip:getComputedStyle(h,'::before').clipPath};});
         expect(geometry.action.h,`${route} ${theme} ${width}px App Store visible height`).toBeGreaterThanOrEqual(44);
         expect(geometry.appearance.h).toBeCloseTo(geometry.action.h,0);
         expect(geometry.appearance.w).toBeCloseTo(geometry.appearance.h,0);
@@ -497,8 +597,8 @@ test('app marketing header has proportional controls in normal and floating stat
         expect(geometry.name.right).toBeLessThanOrEqual(geometry.appearance.left);
         expect(geometry.actionHref).toContain('https://apps.apple.com/');
         expect(geometry.appearanceFace).toContain(theme+'-circle.webp');expect(geometry.appearancePointer).toBe('none');expect(geometry.appearanceShadow).toBe('none');
-        if(!floating)originalHeight=geometry.host.h;
-        else{expect(geometry.host.h).toBeCloseTo(originalHeight,0);expect(geometry.filter).toContain('blur');expect(geometry.hostRadius).toBeGreaterThanOrEqual(geometry.host.h/2);expect(geometry.faceClip).toMatch(/round (?:[3-9][0-9]|[1-9][0-9]{2,})px/);}
+        if(!floating){originalHeight=geometry.host.h;originalControlPositions=[geometry.brand.left,geometry.action.right,geometry.appearance.left];}
+        else{expect(geometry.host.h).toBeCloseTo(originalHeight,0);const gaps=[geometry.action.top-geometry.host.top,geometry.host.bottom-geometry.action.bottom,geometry.host.right-geometry.action.right,geometry.brand.left-geometry.host.left];for(const gap of gaps)expect(gap).toBeGreaterThanOrEqual(4);expect(Math.max(...gaps)-Math.min(...gaps),'floating edge insets match actual visible controls').toBeLessThanOrEqual(1.1);for(const [i,x] of [geometry.brand.left,geometry.action.right,geometry.appearance.left].entries())expect(Math.abs(x-originalControlPositions[i]),'controls retain horizontal alignment').toBeLessThanOrEqual(1.1);expect(geometry.filter).toContain('blur');expect(geometry.hostRadius).toBeGreaterThanOrEqual(geometry.host.h/2);expect(geometry.faceClip).toMatch(/round (?:[3-9][0-9]|[1-9][0-9]{2,})px/);}
         expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBe(0);
       }
     }
@@ -604,7 +704,7 @@ test('public primary glass transmits real underlying color without losing white-
    try{
     for(const backdrop of ['#00c6ec','#ed297b','#ffffff','#000000']){
      await el.evaluate((e,c)=>e.parentElement.style.setProperty('background',c,'important'),backdrop);await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
-     const a=await paint(el);expect(a.fg).toBe('rgb(255, 255, 255)');expect(a.bg).toBe('rgba(0, 0, 0, 0.54)');expect(a.filter).toContain('blur');expect(a.opacity).toBeLessThan(1);expect(a.shadow).toBe('none');expect(a.face).toContain('primary-');expect(a.minContrast,theme+' '+route+' '+backdrop+' white label').toBeGreaterThanOrEqual(4.5);samples.push(a);
+     const a=await paint(el);expect(a.fg).toBe('rgb(255, 255, 255)');expect(a.bg).toBe('rgba(0, 0, 0, 0)');expect(a.filter).toContain('blur');expect(a.opacity).toBeLessThan(1);expect(a.shadow).toBe('none');expect(a.face).toContain('primary-');expect(a.minContrast,theme+' '+route+' '+backdrop+' white label').toBeGreaterThanOrEqual(4.5);samples.push(a);
      if(backdrop==='#ffffff'||backdrop==='#000000'){
       let opaque,backing;
       try{await el.evaluate(e=>e.style.setProperty('--site-primary-face-opacity','1','important'));opaque=await paint(el);await el.evaluate(e=>e.style.setProperty('--site-primary-face-opacity','0','important'));backing=await paint(el);}
@@ -620,8 +720,8 @@ test('public primary glass transmits real underlying color without losing white-
     }
     const delta=Math.max(...samples[0].center.map((v,i)=>Math.abs(v-samples[1].center[i]))),range=Math.max(...samples[2].center.map((v,i)=>Math.abs(v-samples[3].center[i])));
     console.log('Public tinted transmission',JSON.stringify({theme,width,route,accent,faceOpacity:samples[0].opacity,delta,range,minContrast:Math.min(...samples.map(x=>x.minContrast)),white:samples[2].center,black:samples[3].center}));
-    expect(delta,'underlying cyan/magenta reaches actual central tinted surface').toBeGreaterThanOrEqual(20);
-    expect(range,'underlying black/white reaches actual central tinted surface').toBeGreaterThanOrEqual(20);
+    expect(delta,'underlying cyan/magenta reaches actual central tinted surface').toBeGreaterThanOrEqual(theme==='dark'?60:65);
+    expect(range,'underlying black/white reaches actual central tinted surface').toBeGreaterThanOrEqual(theme==='dark'?64:70);
     const base=samples[3].center;expect((Math.max(...base)-Math.min(...base))/Math.max(...base),'brand chroma remains through one translucent face').toBeGreaterThanOrEqual(.48);
     if(theme==='dark'&&accent==='gold'){expect(base[0]).toBeGreaterThan(base[1]);expect(base[1]).toBeGreaterThan(base[2]);}
     if(width===390&&route!=='/')await page.screenshot({path:'.codex-previews/'+testInfo.project.name+'-tinted-'+theme+'-'+route.split('/')[1]+'.png'});
@@ -668,10 +768,10 @@ test('Portfolio Contact clips its tinted backing to the 40px optical face withou
      samples.push(center);
     }
     console.log('Contact transmitted color',JSON.stringify({theme,dpr,chroma:maxDelta(samples[0],samples[1]),range:maxDelta(samples[2],samples[3])}));
-    expect(maxDelta(samples[0],samples[1]),'cyan/magenta transmitted through Contact').toBeGreaterThanOrEqual(20);
-    expect(maxDelta(samples[2],samples[3]),'white/black transmitted through Contact').toBeGreaterThanOrEqual(20);
+    expect(maxDelta(samples[0],samples[1]),'cyan/magenta transmitted through Contact').toBeGreaterThanOrEqual(theme==='dark'?60:65);
+    expect(maxDelta(samples[2],samples[3]),'white/black transmitted through Contact').toBeGreaterThanOrEqual(theme==='dark'?64:70);
     const material=await contact.evaluate(e=>{const c=getComputedStyle(e),b=getComputedStyle(e,'::before'),f=getComputedStyle(e,'::after');return{hostBackground:c.backgroundColor,hostFilter:c.backdropFilter||c.webkitBackdropFilter,backingBackground:b.backgroundColor,backingFilter:b.backdropFilter||b.webkitBackdropFilter,backingShadow:b.boxShadow,face:f.borderImageSource,faceOpacity:Number(f.opacity),shadow:c.boxShadow,fg:c.color,faceTop:f.top,faceBottom:f.bottom,faceLeft:f.left,faceRight:f.right,backingTop:b.top,backingBottom:b.bottom,backingLeft:b.left,backingRight:b.right,faceClip:f.clipPath,backingRadius:b.borderTopLeftRadius}});
-    expect(material.hostBackground).toBe('rgba(0, 0, 0, 0)');expect(material.hostFilter).toBe('none');expect(material.backingBackground).toBe('rgba(0, 0, 0, 0.54)');expect(material.backingFilter).toContain('blur');expect(material.backingShadow).toBe('none');expect(material.shadow).toBe('none');expect(material.face).toContain(theme+'-primary-brand.webp');expect(material.faceOpacity).toBeLessThan(1);
+    expect(material.hostBackground).toBe('rgba(0, 0, 0, 0)');expect(material.hostFilter).toBe('none');expect(material.backingBackground).toBe('rgba(0, 0, 0, 0)');expect(material.backingFilter).toContain('blur');expect(material.backingShadow).toBe('none');expect(material.shadow).toBe('none');expect(material.face).toContain(theme+'-primary-brand.webp');expect(material.faceOpacity).toBeLessThan(1);
     for(const k of ['Top','Bottom','Left','Right'])expect(material['face'+k]).toBe(material['backing'+k]);
    }finally{await contact.evaluate((e,s)=>{s.self===null?e.removeAttribute('style'):e.setAttribute('style',s.self);s.parent===null?e.parentElement.removeAttribute('style'):e.parentElement.setAttribute('style',s.parent)},original)}
    expect(await contact.evaluate(e=>getComputedStyle(e).color)).toBe('rgb(255, 255, 255)');

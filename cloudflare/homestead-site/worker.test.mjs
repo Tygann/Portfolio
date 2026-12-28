@@ -49,3 +49,5 @@ test('unknown website routes return branded HTML with a 404 status and no creden
     }
   } finally { globalThis.fetch = original; }
 });
+
+test('routes only versioned GlassKit JS assets, preserving query and removing credentials',async()=>{const original=globalThis.fetch;const seen=[];globalThis.fetch=async r=>{seen.push(r);return new Response('ok')};try{for(const path of ['/glasskit/entry.js?v=123','/glasskit/client-AbCd123.js']){const response=await worker.fetch(new Request('https://homesteadcontrol.com'+path,{headers:{cookie:'private',authorization:'Bearertest'}}));assert.equal(response.status,200);const forwarded=seen.pop();assert.equal(forwarded.url,'https://tylerkeegan.com'+path);assert.equal(forwarded.headers.has('cookie'),false);assert.equal(forwarded.headers.has('authorization'),false)}const bad=await worker.fetch(new Request('https://homesteadcontrol.com/glasskit/secret.json'));assert.equal(bad.status,404);assert.equal(seen.length,1);assert.equal(seen[0].url,'https://tylerkeegan.com/homestead/404/')}finally{globalThis.fetch=original}});

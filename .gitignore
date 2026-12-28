@@ -11,3 +11,5 @@ dist/
 .marketing-screenshots-private/
 scripts/marketing-screenshots/__pycache__/
 scripts/marketing-screenshots/tests/__pycache__/
+
+/public/glasskit/

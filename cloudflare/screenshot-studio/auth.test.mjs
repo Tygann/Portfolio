@@ -21,11 +21,11 @@ test('callback rejects CSRF and wrong owner, rejects granted extra scopes',async
 test('owner callback creates an expiring tamper-proof session, without token storage',async()=>{
  const a=await authRoute(req('/login'),env);const u=new URL(a.headers.get('location'));const state=u.searchParams.get('state'),calls=[];
  const r=await authRoute(req('/oauth/callback?code=code&state='+state,{headers:{cookie:cookie(a)}}),env,async(url,opts)=>{calls.push([url,opts]);return new Response(JSON.stringify(url.includes('access_token')?{access_token:'hosted-token',scope:'',token_type:'bearer'}:{id:125503851,name:'Verified Owner',login:'verified-owner',avatar_url:'https://evil.test/secret',email:'private@example.test'}))});
- assert.equal(r.status,302);const session=r.headers.getSetCookie().find(c=>c.startsWith('__Host-studio_session=')).split(';')[0];assert.ok(!session.includes('hosted-token'));assert.equal(await authenticated(req('/',{headers:{cookie:session}}),env),true);const verified=await authenticatedSession(req('/',{headers:{cookie:session}}),env);assert.deepEqual(verified.profile,{name:'Verified Owner',login:'verified-owner'});assert.doesNotMatch(JSON.stringify(verified),/hosted-token|evil\.test|private@example/);
+ assert.equal(r.status,302);const signed=r.headers.getSetCookie().find(c=>c.startsWith('__Host-studio_session='));assert.match(signed,/; Path=\/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax$/);const session=signed.split(';')[0];assert.ok(!session.includes('hosted-token'));assert.equal(await authenticated(req('/',{headers:{cookie:session}}),env),true);const verified=await authenticatedSession(req('/',{headers:{cookie:session}}),env);assert.deepEqual(verified.profile,{name:'Verified Owner',login:'verified-owner'});assert.doesNotMatch(JSON.stringify(verified),/hosted-token|evil\.test|private@example/);
  assert.equal(await authenticated(req('/',{headers:{cookie:session+'x'}}),env),false);
  assert.equal(await authenticated(req('/',{headers:{cookie:session}}),{...env,STUDIO_SESSION_KEY:'b'.repeat(64)}),false);
  assert.equal(await authenticated(req('/',{headers:{cookie:session}}),{...env,GITHUB_OWNER_ID:'12'}),false);
- const expired=await issueSession(env,Date.now()-9*3600000);assert.equal(await authenticated(req('/',{headers:{cookie:expired.split(';')[0]}}),env),false);
+ const expired=await issueSession(env,Date.now()-8*86400000);assert.equal(await authenticated(req('/',{headers:{cookie:expired.split(';')[0]}}),env),false);
  const logout=await authRoute(req('/logout',{method:'POST',headers:{origin}}),env);assert.match(logout.headers.get('set-cookie'),/Max-Age=0/);
  assert.equal((await authRoute(req('/logout',{method:'POST',headers:{origin:'https://evil.test'}}),env)).status,403);
  for(const opts of [{method:'POST'},{method:'POST',headers:{origin:'null'}},{method:'GET',headers:{origin}}]){const rejected=await authRoute(req('/logout',opts),env);assert.equal(rejected.status,403);assert.equal(rejected.headers.get('set-cookie'),null)}
@@ -53,4 +53,31 @@ test('explicit JSON sign-out acknowledges both cookie expirations with no redire
  for(const badOrigin of [undefined,'null','https://evil.test']){const badHeaders={'content-type':'application/json'};if(badOrigin!==undefined)badHeaders.origin=badOrigin;const denied=await authRoute(req('/logout',{method:'POST',headers:badHeaders,body:'{}'}),env);assert.equal(denied.status,403);assert.equal(denied.headers.get('set-cookie'),null)}
  const malformed=await authRoute(req('/logout',{method:'POST',headers,body:'{"unexpected":true}'}),env);assert.equal(malformed.status,400);assert.equal(malformed.headers.get('set-cookie'),null);
  const fallback=await authRoute(req('/logout',{method:'POST',headers:{origin}}),env);assert.equal(fallback.status,302);assert.equal(fallback.headers.get('location'),'/');assert.equal(fallback.headers.getSetCookie().length,2);
+});
+
+test('seven-day absolute expiry, legacy eight-hour expiry and signed owner boundaries',async t=>{
+ const first=Date.UTC(2026,11,28,12),day=86400000,legacyAge=8*3600000;
+ t.mock.timers.enable({apis:['Date'],now:first});
+ const appEnv={...env,GITHUB_APP_CLIENT_ID:'synthetic-app',GITHUB_APP_CLIENT_SECRET:'synthetic-secret',DISPATCH_INSTALLATION_ID:'1234',STUDIO_AUTH_PROVIDER:'app'};
+ const oldCookie=async(payload)=>{
+  const packet=Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(appEnv.STUDIO_SESSION_KEY),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const signature=Buffer.from(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(packet))).toString('base64url');
+  return '__Host-studio_session='+packet+'.'+signature;
+ };
+ const signed=await issueSession(appEnv,first,'app');
+ assert.match(signed,/; Path=\/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax$/);
+ const session=signed.split(';')[0], oldPayload={kind:'session',host:appEnv.STUDIO_HOST,sub:appEnv.GITHUB_OWNER_ID,provider:'app',iat:first,exp:first+legacyAge,nonce:'safe-fixture'};
+ const legacy=await oldCookie(oldPayload), wrongHost=await oldCookie({...oldPayload,host:'other.example.test'}),wrongOwner=await oldCookie({...oldPayload,sub:'12'}),wrongProvider=await oldCookie({...oldPayload,provider:'legacy'}),arbitraryAge=await oldCookie({...oldPayload,exp:first+30*day});
+ const verified=await authenticatedSession(req('/',{headers:{cookie:session}}),appEnv);
+ assert.equal(verified.iat,first);assert.equal(verified.exp,first+7*day);
+ for(const c of [wrongHost,wrongOwner,wrongProvider,arbitraryAge,session+'x'])assert.equal(await authenticated(req('/',{headers:{cookie:c}}),appEnv),false);
+ assert.equal(await authenticated(new Request('https://other.example.test/',{headers:{cookie:session}}),appEnv),false);
+ t.mock.timers.setTime(first+legacyAge-1);assert.equal(await authenticated(req('/',{headers:{cookie:legacy}}),appEnv),true);
+ t.mock.timers.setTime(first+legacyAge);assert.equal(await authenticated(req('/',{headers:{cookie:legacy}}),appEnv),false);
+ assert.equal(await authenticated(req('/',{headers:{cookie:session}}),appEnv),true);
+ t.mock.timers.setTime(first+7*day-1);assert.equal(await authenticated(req('/',{headers:{cookie:session}}),appEnv),true);
+ const noRefresh=await authenticatedSession(req('/',{headers:{cookie:session}}),appEnv);assert.equal(noRefresh.exp,first+7*day);
+ t.mock.timers.setTime(first+7*day);assert.equal(await authenticated(req('/',{headers:{cookie:session}}),appEnv),false);
+ t.mock.timers.setTime(first+7*day+1);assert.equal(await authenticated(req('/',{headers:{cookie:session}}),appEnv),false);
 });

@@ -38,7 +38,7 @@ export default {
       return Response.redirect(url.toString(), 308);
     }
     const asset = ['/styles.css', '/theme-toggle.js', '/navigation.js'].includes(url.pathname) ||
-      url.pathname.startsWith('/icons/') || url.pathname.startsWith('/social/') || url.pathname.startsWith('/homestead/screens/');
+      /^\/glasskit\/(?:entry|[a-zA-Z0-9_-]+-[a-zA-Z0-9_-]+)\.js$/.test(url.pathname) || url.pathname.startsWith('/icons/') || url.pathname.startsWith('/social/') || url.pathname.startsWith('/homestead/screens/');
     const path = pages.get(url.pathname) || (asset ? url.pathname : null);
     if (!path) {
       const error = await fetch(new Request(ORIGIN + '/homestead/404/', { method: request.method }));

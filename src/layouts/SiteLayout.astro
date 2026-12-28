@@ -10,14 +10,14 @@ const portfolio = key === 'portfolio';
 ---
 <!doctype html>
 <html lang="en">
-  <head><Head {...metadata} brand={brand} portfolio={portfolio} /></head>
+  <head><Head {...metadata} brand={brand} portfolio={portfolio} /><link rel="modulepreload" href={assetUrl('glasskit/entry.js')} /></head>
   <body class={bodyClass}>
     <a class="skip-link" href="#main-content">Skip to content</a>
     <Header brand={brand} portfolio={portfolio} documentPage={documentPage} />
     <main id="main-content" tabindex="-1"><slot /></main>
     <Footer brand={brand} portfolio={portfolio} />
     <script is:inline>document.querySelectorAll('.year').forEach(el => el.textContent = new Date().getFullYear());</script>
-    <script is:inline src={assetUrl('theme-toggle.js')}></script>
+    <script is:inline type="module" src={assetUrl('glasskit/entry.js')}></script>
     <script is:inline src={assetUrl('navigation.js')}></script>
   </body>
 </html>

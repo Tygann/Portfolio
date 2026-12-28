@@ -39,6 +39,10 @@ export default {
       headers.set('X-Robots-Tag', 'noindex');
       return new Response(request.method === 'HEAD' ? null : error.body, { status: 404, headers });
     }
+    if (/^\/glasskit\/(?:entry|[a-zA-Z0-9_-]+-[a-zA-Z0-9_-]+)\.js$/.test(path)) {
+      if (!["GET","HEAD"].includes(request.method)) return new Response("Method not allowed.", {status:405,headers:{Allow:"GET, HEAD"}});
+      return fetch(new Request(SITE + path + url.search, {method:request.method}));
+    }
     if (PAGE_FILES.some((p) => path.startsWith(p))) {
       return fetch(SITE + path + url.search);
     }

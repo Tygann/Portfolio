@@ -36,7 +36,10 @@ test('generated pages resolve local assets, links, and content-versioned shared 
     }
     // The OAuth fallback intentionally loads no shared scripts or navigation.
     if (path.endsWith('/iwatch/oauth/trakt/index.html')) continue;
-    for (const name of ['styles.css', 'theme-toggle.js', 'navigation.js']) {
+    const loader=html.match(/<link rel="modulepreload" href="([^"]*glasskit\/entry\.js\?v=[a-f0-9]{12})"/);
+    const script=html.match(/<script type="module" src="([^"]*glasskit\/entry\.js\?v=[a-f0-9]{12})"/);
+    assert.ok(loader&&script&&loader[1]===script[1],path+' early preload matches exact executed module identity');
+    for (const name of ['styles.css', 'glasskit/entry.js', 'navigation.js']) {
       const version = createHash('sha256').update(await readFile(resolve(root, name))).digest('hex').slice(0, 12);
       assert.ok(html.includes(`/${name}?v=${version}`), `${path}: ${name} version`);
     }
@@ -161,4 +164,13 @@ test('public baked glass assets match the reviewed lossless source manifest', as
       assert.ok((Math.max(foreground,backdrop)+.05)/(Math.min(foreground,backdrop)+.05)>=4.5,'actual optical label contrast: '+path);
     }
   }
+});
+
+
+test('versioned GlassKit loader has one hashed module identity',async()=>{
+  const wrapper=await readFile(resolve(root,'glasskit','entry.js'),'utf8');
+  const match=wrapper.match(/^import '\.\/(marketing-[a-zA-Z0-9_-]+\.js)';\n$/);
+  assert.ok(match,'expected tiny stable loader importing hashed entry');
+  assert.ok((await stat(resolve(root,'glasskit',match[1]))).isFile());
+  for(const path of (await files(resolve(root,'glasskit'))).filter(path=>path.endsWith('.js')&&!path.endsWith('/entry.js')))assert.doesNotMatch(await readFile(path,'utf8'),/from[\s]*["']\.\/entry\.js["']/,path);
 });

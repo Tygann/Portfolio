@@ -191,6 +191,7 @@ test('baked neutral glass material is exact, fixed, authenticated and no-store',
   const r=await f.fetch(route);assert.equal(r.status,200);assert.equal(r.headers.get('content-type'),'image/webp');assert.equal(r.headers.get('cache-control'),'private, no-store');
   assert.match(r.headers.get('content-security-policy'),/img-src 'self';/);
   const data=Buffer.from(await r.arrayBuffer());assert.equal(data.length,entry.output.bytes);assert.equal(digest(data),entry.output.sha256);assert.equal(data.subarray(8,12).toString(),'WEBP');
+  if(entry.region.startsWith('primary-')&&entry.region!=='primary-brand')assert.deepEqual(data,readFileSync(new URL('../../public/icons/glass/v1/'+entry.output.path.split('/').at(-1),import.meta.url)),'exact same canonical public/Studio app accent plate');if(entry.region==='primary-brand'){assert.equal(entry.sourceTexture.sheen,.36);assert.equal(entry.sourceTexture.tint.alpha,entry.theme==='dark'?.96:.94);assert.ok(entry.sourceTexture.tint.color[2]>entry.sourceTexture.tint.color[1]&&entry.sourceTexture.tint.color[1]>entry.sourceTexture.tint.color[0],'shared native-inspired blue pigment')}
   if(entry.region.startsWith('primary-')){
    assert.equal(entry.sourceTexture.opticalDark,entry.theme==='dark','tinted material uses actual theme optics');
    assert.ok(entry.sourceTexture.tint.alpha>0&&entry.sourceTexture.tint.alpha<1,'explicit genuine shader tint parameter');

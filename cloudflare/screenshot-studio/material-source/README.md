@@ -36,4 +36,18 @@ controls: 42% lighter-theme and 56% dark-theme pigment brightness, with 1.35
 chroma, over the pinned optical neutral field. Native compositor blur and one
 70% light / 74% dark optical face transmit the real underlying surface, with no
 solid backing. White text/icons and exact separate fallback remain. All neutral
-material bytes are unchanged; dark face sheen stays .36.
+material bytes are unchanged; primary face sheen is .36 in both appearances.
+Six app-accent primary plates match the canonical public marketing assets
+byte-for-byte. Studio’s shared brand-blue token uses the same optical recipe
+with a native-inspired semantic pigment (`#0052D8` light, `#0088FF` dark),
+calibrated against actual white-label contrast and composited transparency.
+Use `--brand-only` for the two affected plates; all ten neutral and six app
+accent plates remain unaltered.
+
+Shared standalone control proportions: one 44px native hit/outer shape and
+one centered 36px content slot (4px inset) for both images and symbols. Avatar
+content fills the slot; existing nominal glyphs (Appearance 18px, More 20px)
+are centered without zooming/cropping or rewriting their intrinsic viewBox.
+Compact grouped/menu glyphs use 18px, chevrons 16px; device masks fit their
+complete transparent canvas with `contain`. Existing 24px semantic app marks
+remain unchanged. These tokens are independent of material pigment and geometry.

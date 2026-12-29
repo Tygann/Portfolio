@@ -1043,5 +1043,5 @@ html:has(.app-site) { scroll-padding-top: 92px; }
 
 [data-stock-slot]:empty,[data-stock-toolbar]:empty{display:none}
 
-/* Header composition: ordinary navigation and CTA label content share the same scale. */
-:root[data-stock-glass=mounted] .nav-links > a:not(.pill), [data-stock-action=header] [data-stock-label]{font-size:.9375rem}
+/* Ordinary navigation links align with the shared compact control-label role. */
+:root[data-stock-glass=mounted] .nav-links > a:not(.pill){font-size:.875rem}

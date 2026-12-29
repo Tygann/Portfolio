@@ -45,6 +45,9 @@ for (const width of [1440, 390, 320]) for (const theme of ['light', 'dark']) for
       await expect(action).toBeVisible();
       const pickerBox = await appearance.boundingBox();
       const actionBox = await action.boundingBox();
+      const target=width<=760?44:36;
+      expect(Math.abs(pickerBox.height-target)).toBeLessThan(1);
+      expect(Math.abs(actionBox.height-target)).toBeLessThan(1);
       expect(pickerBox.x + pickerBox.width).toBeLessThanOrEqual(actionBox.x);
       expect(Math.abs(pickerBox.y + pickerBox.height / 2 - actionBox.y - actionBox.height / 2)).toBeLessThan(2);
     }
@@ -163,6 +166,9 @@ test('header download action stays visible and aligned while scrolling', async (
     const left = await page.locator('.nav-name').evaluate(el => el.getBoundingClientRect().left);
     await page.evaluate(() => scrollTo(0, 1500));
     await expect(action).toBeVisible();
+    const appearance=page.getByRole('button',{name:'Appearance',exact:true}),target=width<=760?44:36;
+    expect(await action.evaluate(e=>e.offsetHeight)).toBe(target);
+    expect(await appearance.evaluate(e=>e.offsetHeight)).toBe(target);
     await expect.poll(() => page.locator('.nav-name').evaluate(el => el.getBoundingClientRect().left)).toBe(left);
     await action.focus();
     await page.evaluate(() => scrollTo(0, 0));
@@ -245,6 +251,10 @@ test('stock primary buttons retain readable actual labels and optical material',
   await page.emulateMedia({colorScheme:theme});
   for(const route of ['/','/iwatch/','/homestead/','/renfo/']){
    await page.goto(route);await expect.poll(()=>page.locator('[data-lg-entered]:not([data-lg-fallback])').count(),{timeout:30000}).toBeGreaterThan(0);
+   const headerAction=page.locator('button[data-stock-action=header]'),appearance=page.getByRole('button',{name:'Appearance',exact:true});
+   await expect(headerAction).toHaveCSS('min-height','36px');
+   expect(await headerAction.evaluate(e=>e.offsetHeight)).toBe(36);expect(await appearance.evaluate(e=>e.offsetHeight)).toBe(36);
+
    await mkdir('.codex-previews',{recursive:true});await page.screenshot({path:`.codex-previews/stock-primary-${route.replaceAll('/','-')}-${theme}.png`});
    for(const control of await page.locator('button[data-stock-action]').all())if(await control.isVisible()){
     await verifyStockContrast(page,control);await verifyStockContrast(page,control,'hover');
@@ -270,7 +280,7 @@ test('stock fallback retains white-label contrast and coherent phone header menu
   expect(await page.evaluate(()=>matchMedia('(pointer: coarse)').matches)).toBe(true);
   await expect(popup.getByRole('menuitemradio')).toHaveCount(3);
   for(const row of await popup.getByRole('menuitemradio').all()){await expect(row).toHaveCSS('min-height','36px');expect(await row.evaluate(e=>e.offsetHeight)).toBe(36)}
-  await expect.poll(async()=>{const b=await popup.boundingBox(),h=await page.locator('.nav').boundingBox();return b&&h&&b.y>=h.y+h.height-1&&b.width<=192.5}).toBe(true);
+  await expect.poll(async()=>{const b=await popup.boundingBox(),t=await page.getByRole('button',{name:'Appearance',exact:true}).boundingBox();return b&&t&&Math.abs(b.y-Math.max(8,t.y))<=4&&b.x<=t.x&&b.x+b.width>=t.x+t.width-1&&b.width<=156.5}).toBe(true);
   // Geometry can settle before Moerat's opening content blur clears. Capture only
   // after the actual stock label layer is sharp and visible, not a mid-morph frame.
   await expect.poll(()=>popup.evaluate(el=>{const layers=[el,...el.querySelectorAll('[data-lg-menu-clip],[data-lg-menu-content]')];return layers.every(n=>{const s=getComputedStyle(n);return s.filter==='none'&&Number(s.opacity)>=.999&&s.clipPath==='none'})})).toBe(true);

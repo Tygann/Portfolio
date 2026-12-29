@@ -2,15 +2,17 @@ import React,{useEffect,useLayoutEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {createPortal} from 'react-dom';
 import {GlassScene,GlassButton,GlassToolbar,GlassToolbarButton,GlassMenu,GlassMenuTrigger,GlassMenuPopup,GlassMenuItem,useGlassScene,preloadGlassEngine} from '@tygann/glasskit/react';
+import {applyGlassControlTheme,glassToolbarGlyphSize} from '@tygann/glasskit/theme';
 import {validatedAction,accessibleStockTint} from './marketing-action.mjs';
 
+applyGlassControlTheme(document.documentElement);
 preloadGlassEngine();
 
 const header=document.querySelector('.nav'),nav=header?.querySelector('.nav-links');
 const appPage=document.body.classList.contains('app-site');
 const mobile=matchMedia('(max-width:760px)');
 const OPTIONS=[['auto','Auto','M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm0 0v16'],['light','Light','M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4'],['dark','Dark','M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z']];
-function Glyph({path,neutral=false}){return <svg data-stock-neutral-glyph={neutral?"":undefined} viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path}/></svg>}
+function Glyph({path,neutral=false}){return <svg data-stock-neutral-glyph={neutral?"":undefined} viewBox="0 0 24 24" width="16" height="16" style={neutral?{width:glassToolbarGlyphSize,height:glassToolbarGlyphSize}:undefined} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path}/></svg>}
 function linkProps(el){const p={href:el.getAttribute('href')};for(const name of ['target','download','rel','title','aria-label','aria-current','hreflang','type']){if(el.hasAttribute(name))p[name]=el.getAttribute(name)}return p}
 function childrenOf(el){return Array.from(el.childNodes,(node,i)=>{
  if(node.nodeType===3)return node.textContent;

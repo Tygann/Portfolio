@@ -406,6 +406,8 @@ main, section[id] { scroll-margin-top: 72px; }
 :where(a, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 
 body {
+  /* Contain optical canvas edge bleed at the viewport, without a new scroll container. */
+  overflow-x: clip;
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-text);
@@ -581,7 +583,7 @@ section { padding: var(--space-12) var(--space-3); max-width: 1080px; margin: 0 
 .about h2 { margin-bottom: 24px; }
 .about p { font-size: clamp(1.1875rem, 2.2vw, 1.375rem); color: var(--text-2); max-width: 720px; margin: 0 auto; }
 .contact { text-align: center; }
-.contact h2 { margin-bottom: 16px; }
+.contact h2 { margin-bottom: 16px; overflow-wrap: anywhere; }
 .contact .lede { margin: 0 auto; }
 
 .footer {

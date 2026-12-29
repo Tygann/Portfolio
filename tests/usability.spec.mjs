@@ -105,25 +105,67 @@ test('screenshots select a smaller delivery asset at standard screen density', a
   await expect.poll(() => page.locator('.device img').first().evaluate(img => img.currentSrc)).toContain('-360w.webp');
 });
 
-test('landscape, enlarged text, and forced colors keep navigation and content accessible', async ({ page }, testInfo) => {
+// Document width alone could hide real text behind a viewport clip. Measure the
+// actual rendered text nodes and noncanvas elements separately at enlarged text.
+function zoomBounds(page){return page.evaluate(()=>{
+ const outside=r=>r.width>0&&r.height>0&&(r.left< -1||r.right>innerWidth+1);
+ const elements=[],text=[];
+ for(const el of document.querySelectorAll('body *:not(canvas)')){
+   if(getComputedStyle(el).visibility==='hidden')continue;
+   if([...el.getClientRects()].some(outside))elements.push(el.tagName+(el.id?'#'+el.id:''));
+ }
+ const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+ for(let node=walker.nextNode();node;node=walker.nextNode()){
+   if(!node.textContent.trim()||!node.parentElement?.getClientRects().length||getComputedStyle(node.parentElement).visibility==='hidden')continue;
+   const range=document.createRange();range.selectNodeContents(node);
+   if([...range.getClientRects()].some(outside))text.push(node.textContent.trim().slice(0,60));
+ }
+ return {width:document.documentElement.scrollWidth,viewport:innerWidth,elements,text};
+});}
+
+test('landscape, enlarged text, and forced colors keep navigation and content accessible', async ({ page }) => {
+  test.setTimeout(90000);
   for (const route of ['/', '/renfo/', '/homestead/', '/iwatch/']) {
     await page.setViewportSize({ width: 844, height: 390 });
     await page.goto(route);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.setViewportSize({ width: 390, height: 900 });
-    await page.addStyleTag({ content: 'html { font-size: 200%; }' });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.emulateMedia({ forcedColors: 'active' });
-    if (route === '/') {
-      // WebKit can lack forced-colors emulation; verify this treatment where supported.
-      if (await page.evaluate(() => matchMedia('(forced-colors: active)').matches)) {
+    for(const width of [320,390]){
+      if(width===390)await page.goto(route);
+      await page.addStyleTag({ content: 'html { font-size: 200%; }' });
+      await page.setViewportSize({ width, height: 900 });
+      await expect.poll(()=>zoomBounds(page)).toEqual({width,viewport:width,elements:[],text:[]});
+      await page.emulateMedia({ forcedColors: 'active' });
+      if (route === '/' && await page.evaluate(() => matchMedia('(forced-colors: active)').matches)) {
+        // WebKit can lack forced-colors emulation; check brand labels where supported.
         await expect(page.getByRole('link', { name: 'GitHub', exact: true }).locator('.brand-label')).toBeVisible();
         await expect(page.getByRole('link', { name: 'LinkedIn', exact: true }).locator('.brand-label')).toBeVisible();
       }
+      const trigger=page.getByRole('button',{name:'Appearance',exact:true});
+      await trigger.focus();await expect(trigger).toBeFocused();await expect(trigger).toBeVisible();
+      await page.keyboard.press('Enter');
+      const popup=page.getByRole('menu',{name:'Appearance',exact:true});
+      await expect(popup).toBeVisible();await expect(popup.getByRole('menuitemradio')).toHaveCount(3);
+      for(const row of await popup.getByRole('menuitemradio').all()){
+        await expect(row).toBeVisible();
+        expect(await row.evaluate(e=>{const label=e.querySelector('[data-lg-menu-label]');return !!label&&label.scrollWidth<=label.clientWidth+1})).toBe(true);
+      }
+      const box=await popup.boundingBox();expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(width+1);
+      await page.keyboard.press('Escape');await expect(trigger).toBeFocused();
+      await page.keyboard.press('Enter');await popup.getByRole('menuitemradio',{name:'Dark',exact:true}).click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme','dark');await expect(trigger).toBeFocused();
+      await page.emulateMedia({ forcedColors: 'none' });
+      await expect.poll(()=>zoomBounds(page)).toEqual({width,viewport:width,elements:[],text:[]});
+      // Exercise a real CTA without a real external navigation or delivery.
+      if(route==='/'){
+        await page.getByRole('button',{name:'Explore iWatch',exact:true}).click();await expect(page).toHaveURL(/\/iwatch\/$/);
+      }else{
+        const action=page.locator('button[data-stock-action=header]');await expect(action).toBeVisible();
+        const destination=await action.getAttribute('data-stock-destination');expect(destination).toMatch(/^https:\/\/apps\.apple\.com\//);
+        let observed;const handler=request=>{observed=request.request().url();return request.fulfill({status:200,contentType:'text/html',body:'<!doctype html><title>Fixture destination</title>'})};
+        await page.context().route(destination,handler);
+        try{await action.click();await expect.poll(()=>observed).toBe(destination)}finally{await page.context().unroute(destination,handler)}
+        for(const opened of page.context().pages())if(opened!==page)await opened.close();
+      }
     }
-    await page.getByRole('button', { name: 'Appearance', exact: true }).focus();
-    await expect(page.getByRole('button', { name: 'Appearance', exact: true })).toBeFocused();
-    await expect(page.getByRole('button', { name: 'Appearance', exact: true })).toBeVisible();
-    await page.emulateMedia({ forcedColors: 'none' });
   }
 });

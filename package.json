@@ -26,7 +26,7 @@
     "node": ">=22.12.0"
   },
   "dependencies": {
-    "@tygann/glasskit": "git+https://github.com/Tygann/GlassKit.git#741bedad0f2c18e59b9a22eff022c8c4702b1067",
+    "@tygann/glasskit": "git+https://github.com/Tygann/GlassKit.git#843c228992bd6db373fe8e895f47c10e0d7da3ad",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   }

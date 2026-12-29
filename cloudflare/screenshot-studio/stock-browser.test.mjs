@@ -40,37 +40,62 @@ async function assertGalleryScrollEdges(gallery,page){
 }
 
 // DOM appearance changes before the worker's new optical frame is presented.
-// The documented native scene frame/drawn APIs are the presentation boundary.
+// The documented native per-surface frame API is the presentation boundary.
 async function selectedSegmentState(page){
  return page.evaluate(async()=>{const g=document.querySelector('#appFilter [data-lg-segmented]');if(!g)throw Error('Missing app selector');const runtime=await import('/ui/stock/stock.js');return {appearance:g.dataset.lgAppearance,tone:g.dataset.lgTone??null,entered:g.hasAttribute('data-lg-entered'),fallback:g.hasAttribute('data-lg-fallback'),frame:runtime.stockFrameOf(g),runtime:runtime.stockStatus()}});
 }
 async function awaitSelectedPaint(page,scheme,prior){
- const group=page.locator('#appFilter [data-lg-segmented]'),handle=await group.elementHandle();
- await page.waitForFunction(e=>e.getAttribute('data-lg-appearance')===document.documentElement.dataset.theme&&(e.hasAttribute('data-lg-entered')||e.hasAttribute('data-lg-fallback')),handle,{timeout:30000});
- // If a theme switch changed the scene, native drawn() can initially see the
- // previous settled frame before a new one is posted. Require actual advancement
- // before using drawn()'s capture/compositor-settled boundary.
- if(prior?.appearance!==scheme&&prior?.entered&&prior.frame?.shown>=0){
-  await page.waitForFunction(async({e,shown})=>{const {stockFrameOf,stockStatus}=await import('/ui/stock/stock.js');return Boolean(stockStatus().error&&e.hasAttribute('data-lg-fallback'))||(stockFrameOf(e)?.shown??-1)>shown},{e:handle,shown:prior.frame.shown},{timeout:30000});
- }
- return page.evaluate(async()=>{const {stockDrawn}=await import('/ui/stock/stock.js');return Promise.race([stockDrawn(),new Promise((_,reject)=>setTimeout(()=>reject(Error('Native Studio glass did not settle')),15000))])});
+ // Native drawn() is scene-wide and can never settle while unrelated dashboard
+ // animation runs. Read the native selected surface after the relevant submitted
+ // frame, not the whole scene. Poll synchronously inside the page after the
+ // module import (an async Playwright wait predicate can resolve prematurely).
+ return page.evaluate(async({scheme,prior})=>{
+  const {stockFrameOf,stockStatus}=await import('/ui/stock/stock.js');
+  let required=null,finished=false,last=null;
+  return new Promise((resolve,reject)=>{
+   const watchdog=setTimeout(()=>{finished=true;reject(Error('Native selected surface did not present '+JSON.stringify(last)))},30000);
+   const finish=()=>{if(finished)return;finished=true;clearTimeout(watchdog);resolve()};
+   const ready=()=>{
+    const g=document.querySelector('#appFilter [data-lg-segmented]'),s=stockStatus(),r=g?.getBoundingClientRect();
+    last={initialized:s.initialized,error:s.error,appearance:g?.dataset.lgAppearance,tone:g?.dataset.lgTone,entered:g?.hasAttribute('data-lg-entered'),fallback:g?.hasAttribute('data-lg-fallback'),frame:g?stockFrameOf(g):null,required};
+    if(!s.initialized||!r||r.width<=0||r.height<=0||last.appearance!==scheme||document.documentElement.dataset.theme!==scheme)return false;
+    // A pending CSS face while the worker is still loading is not a genuine
+    // unsupported-renderer fallback. Only an actual reported renderer error is.
+    if(last.fallback)return Boolean(s.error)?'fallback':false;
+    if(!last.entered||!last.frame)return false;
+    required??=Math.max(last.frame.next-1,prior?.appearance!==scheme&&prior?.entered?(prior.frame?.shown??-1)+1:0);
+    return last.tone===scheme&&last.frame.shown>=required?'presented':false;
+   };
+   const poll=()=>{
+    if(finished)return;
+    const state=ready();if(state==='fallback'){finish();return}
+    if(state==='presented'){
+     // A worker message precedes the browser compositor commit. Recheck
+     // presentation after two actual display frames, not a fixed sleep.
+     requestAnimationFrame(()=>requestAnimationFrame(()=>{if(finished)return;if(ready())finish();else poll()}));return;
+    }
+    setTimeout(poll,16);
+   };
+   poll();
+  });
+ },{scheme,prior});
 }
 async function assertSelectedSegmentContrast(page,scheme,{prior=null,held=false}={}){
  const selected=page.locator('#appFilter [data-lg-segment][data-selected]');
  if(!held)await awaitSelectedPaint(page,scheme,prior);
- const measure=()=>selected.evaluate(e=>{const g=e.closest('[data-lg-segmented]'),r=e.getBoundingClientRect(),n=[...e.childNodes].find(n=>n.nodeType===Node.TEXT_NODE&&n.textContent.trim());if(!n)throw Error('Missing native segment label');const t=document.createRange();t.selectNodeContents(n);const b=t.getBoundingClientRect();return {color:getComputedStyle(e).color,style:e.getAttribute('style'),tone:g.dataset.lgTone??null,appearance:g.dataset.lgAppearance,entered:g.hasAttribute('data-lg-entered'),fallback:g.hasAttribute('data-lg-fallback'),x:b.left-r.left,y:b.top-r.top,w:b.width,h:b.height,width:r.width,height:r.height}});
- const capture=async()=>sharp(await selected.screenshot({scale:'css'})).removeAlpha().raw().toBuffer({resolveWithObject:true});
+ const measure=()=>selected.evaluate(async e=>{const {stockStatus}=await import('/ui/stock/stock.js'),runtime=stockStatus();const g=e.closest('[data-lg-segmented]'),r=e.getBoundingClientRect(),n=[...e.childNodes].find(n=>n.nodeType===Node.TEXT_NODE&&n.textContent.trim());if(!n)throw Error('Missing native segment label');const t=document.createRange();t.selectNodeContents(n);const b=t.getBoundingClientRect();return {runtimeError:runtime.error,color:getComputedStyle(e).color,groupColor:getComputedStyle(g).color,style:e.getAttribute('style'),tone:g.dataset.lgTone??null,appearance:g.dataset.lgAppearance,entered:g.hasAttribute('data-lg-entered'),fallback:g.hasAttribute('data-lg-fallback'),x:b.left-r.left,y:b.top-r.top,w:b.width,h:b.height,width:r.width,height:r.height}});
+ const capture=async()=>sharp(await selected.screenshot({scale:'css',caret:'initial',animations:'allow'})).removeAlpha().raw().toBuffer({resolveWithObject:true});
  const settle=()=>held?page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))):awaitSelectedPaint(page,scheme,null);
  let last=null;
  for(let attempt=0;attempt<3;attempt++){
   // A retry is permitted only on objectively different frame geometry/background,
   // never on low contrast. Measure the visible, text-hidden and restored frames.
-  await settle();const m=await measure(),before=await capture();let hidden,after;
+  await settle();const m=await measure();if(m.fallback?!m.runtimeError:!m.entered){last={reason:'native presentation still pending',m};console.log('native selected invalid frame '+JSON.stringify(last));continue}const before=await capture();let hidden,after;
   try{await selected.evaluate(e=>e.style.setProperty('-webkit-text-fill-color','transparent','important'));await settle();hidden=await capture();after=await measure()}finally{await selected.evaluate((e,v)=>v===null?e.removeAttribute('style'):e.setAttribute('style',v),m.style)}
   await settle();const restored=await capture(),restoredState=await measure();
-  const sameGeometry=[after,restoredState].every(a=>a.tone===m.tone&&a.appearance===m.appearance&&a.color===m.color&&['x','y','w','h','width','height'].every(k=>Math.abs(a[k]-m[k])<.5))&&[hidden,restored].every(a=>a.info.width===before.info.width&&a.info.height===before.info.height&&a.info.channels===before.info.channels);
+  const sameGeometry=[after,restoredState].every(a=>a.tone===m.tone&&a.appearance===m.appearance&&a.color===m.color&&a.groupColor===m.groupColor&&a.entered===m.entered&&a.fallback===m.fallback&&a.runtimeError===m.runtimeError&&['x','y','w','h','width','height'].every(k=>Math.abs(a[k]-m[k])<.5))&&[hidden,restored].every(a=>a.info.width===before.info.width&&a.info.height===before.info.height&&a.info.channels===before.info.channels);
   if(!sameGeometry){last={reason:'geometry or material tone changed',m,after,restoredState};console.log('native selected invalid frame '+JSON.stringify(last));continue}
-  const expected=(m.tone??scheme)==='dark'?'rgb(96, 181, 255)':'rgb(0, 85, 180)';assert.equal(m.color,expected,'selected foreground follows actual native material tone');
+  const expected=!m.entered||m.fallback?m.groupColor:(m.tone??scheme)==='dark'?'rgb(96, 181, 255)':'rgb(0, 85, 180)';assert.equal(m.color,expected,'selected foreground follows actual native tone and uses native textual foreground without genuinely rendered glass');
   const {width,height,channels}=hidden.info,fg=luminance(expected),x0=Math.max(0,Math.ceil(m.x*width/m.width)),x1=Math.min(width,Math.floor((m.x+m.w)*width/m.width)),y0=Math.max(0,Math.ceil(m.y*height/m.height)),y1=Math.min(height,Math.floor((m.y+m.h)*height/m.height));let minimum=Infinity,pixels=0,outside=0,outsideDiff=0,restoreDiff=0;
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
    const i=(y*width+x)*channels,b=[...hidden.data.subarray(i,i+3)],a=[...before.data.subarray(i,i+3)],r=[...restored.data.subarray(i,i+3)];

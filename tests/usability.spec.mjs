@@ -123,6 +123,17 @@ function zoomBounds(page){return page.evaluate(()=>{
  return {width:document.documentElement.scrollWidth,viewport:innerWidth,elements,text};
 });}
 
+// The hosted Linux system font is wider than some local platform fonts. Exercise
+// an actual alternate display font at enlarged text without substituting the
+// normal system-font accessibility check below.
+test('shared headings reflow with wider platform font metrics', async ({page})=>{
+  await page.setViewportSize({width:320,height:900});await page.goto('/');
+  await page.addStyleTag({content:':root { font-size: 200%; --font-display: "DejaVu Sans", sans-serif; }'});
+  const heading=page.getByRole('heading',{name:'Designed for everyday life.',exact:true});await expect(heading).toBeVisible();
+  await expect(heading).toHaveCSS('font-family',/DejaVu Sans/);
+  await expect.poll(()=>zoomBounds(page)).toEqual({width:320,viewport:320,elements:[],text:[]});
+});
+
 test('landscape, enlarged text, and forced colors keep navigation and content accessible', async ({ page }) => {
   test.setTimeout(90000);
   for (const route of ['/', '/renfo/', '/homestead/', '/iwatch/']) {

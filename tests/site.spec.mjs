@@ -254,6 +254,28 @@ test('stock primary buttons retain readable actual labels and optical material',
  }
 });
 
+test('stock fallback retains white-label contrast and coherent phone header menus',async({page})=>{
+ test.setTimeout(120000);await page.setViewportSize({width:390,height:844});
+ // Exercise the documented built-in fallback without replacing its material.
+ await page.route('**/glasskit/scene-*.js',route=>route.abort());
+ for(const theme of ['light','dark'])for(const route of ['/','/iwatch/','/homestead/','/renfo/']){
+  await page.emulateMedia({colorScheme:theme});await page.goto(route);
+  await expect(page.locator('html')).toHaveAttribute('data-stock-glass','mounted');
+  const control=page.locator(route==='/'?'button[data-stock-action=content]':'button[data-stock-action=header]').first();
+  await expect(control).toHaveAttribute('data-lg-fallback','');
+  await mkdir('.codex-previews',{recursive:true});await page.screenshot({path:`.codex-previews/context-phone-${route.replaceAll('/','-')}-${theme}.png`});
+  await page.getByRole('button',{name:'Appearance',exact:true}).click();
+  const popup=page.getByRole('menu',{name:'Appearance',exact:true});await expect(popup).toBeVisible();
+  await expect.poll(async()=>{const b=await popup.boundingBox(),h=await page.locator('.nav').boundingBox();return b&&h&&b.y>=h.y+h.height-1&&b.width<=192.5}).toBe(true);
+  // Geometry can settle before Moerat's opening content blur clears. Capture only
+  // after the actual stock label layer is sharp and visible, not a mid-morph frame.
+  await expect.poll(()=>popup.evaluate(el=>{const layers=[el,...el.querySelectorAll('[data-lg-menu-clip],[data-lg-menu-content]')];return layers.every(n=>{const s=getComputedStyle(n);return s.filter==='none'&&Number(s.opacity)>=.999&&s.clipPath==='none'})})).toBe(true);
+  await page.screenshot({path:`.codex-previews/context-phone-menu-${route.replaceAll('/','-')}-${theme}.png`});
+  await page.keyboard.press('Escape');await expect(page.getByRole('button',{name:'Appearance',exact:true})).toBeFocused();
+  await verifyStockContrast(page,control);
+ }
+});
+
 test('neutral stock header glyphs are visibly readable in both themes',async({page,browserName})=>{
  test.setTimeout(90000);
  const channel=v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4};const lum=rgb=>rgb.reduce((n,v,i)=>n+channel(v)*[.2126,.7152,.0722][i],0);

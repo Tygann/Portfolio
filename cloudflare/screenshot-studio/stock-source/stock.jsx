@@ -2,6 +2,7 @@ import React,{useEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {createPortal,flushSync} from 'react-dom';
 import {GlassScene,GlassButton,GlassMenu,GlassMenuTrigger,GlassMenuPopup,GlassMenuItem,GlassMenuHeading,GlassMenuSeparator,GlassSegmented,GlassSegmentedItem,useGlassScene,preloadGlassEngine} from '@tygann/glasskit/react';
+import {applyGlassControlTheme} from '@tygann/glasskit/theme';
 
 // One actual upstream scene and one React root, all island portals share its context.
 // The existing app's DOM and native form/business functions remain authoritative.
@@ -12,7 +13,7 @@ function Host(){const [theme,setTheme]=useState(()=>document.documentElement.dat
 let seq=0;
 function draw(){if(batchDepth){dirty=true;return}if(root)flushSync(()=>root.render(<Host/>))}
 export function stockBatch(fn){batchDepth++;try{return fn()}finally{batchDepth--;if(!batchDepth&&dirty){dirty=false;draw()}}}
-export function initStock(captureRoot){if(root)return;if(!captureRoot)throw Error('Studio glass scene root missing');sceneRoot=captureRoot;const mount=document.createElement('div');mount.id='studioStockRoot';document.body.append(mount);preloadGlassEngine();root=createRoot(mount);draw()}
+export function initStock(captureRoot){if(root)return;if(!captureRoot)throw Error('Studio glass scene root missing');sceneRoot=captureRoot;applyGlassControlTheme(sceneRoot);const mount=document.createElement('div');mount.id='studioStockRoot';document.body.append(mount);preloadGlassEngine();root=createRoot(mount);draw()}
 function mount(slot,element){if(!slot.dataset.stockKey)slot.dataset.stockKey=String(++seq);slots.set(slot,element);draw();return slot}
 export function disposeStock(slot){slots.delete(slot);draw()}
 export function pruneStock(){let removed=false;for(const slot of slots.keys())if(!slot.isConnected){slots.delete(slot);removed=true}if(removed)draw()}

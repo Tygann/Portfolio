@@ -7,7 +7,7 @@ const axePath = require.resolve('axe-core/axe.min.js');
 const routes = ['', 'renfo/', 'homestead/', 'iwatch/', 'iwatch/privacy/', 'iwatch/support/', 'iwatch/legal/', 'renfo/support/', 'renfo/privacy/', 'renfo/legal/', 'homestead/support/', 'homestead/privacy/', 'homestead/legal/'];
 
 // Measure the actual stock-rendered background instead of assuming a specific optical recipe.
-async function verifyStockContrast(page,locator,state='normal'){
+async function verifyStockContrast(page,locator,state='normal',requireWhite=true){
  await locator.scrollIntoViewIfNeeded();
  if(state==='normal')await page.mouse.move(0,0);
  if(state==='hover')await locator.hover();
@@ -21,7 +21,7 @@ async function verifyStockContrast(page,locator,state='normal'){
  expect(hidden.info.width).toBe(normal.info.width);expect(hidden.info.height).toBe(normal.info.height);
  const channel=v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4};const lum=rgb=>rgb.reduce((n,v,i)=>n+channel(v)*[.2126,.7152,.0722][i],0);
  let min=Infinity,diff=0;const {width,height,channels}=hidden.info;
- for(const t of m.text){const fg=(t.color.match(/[\d.]+/g)||[]).slice(0,3).map(Number);expect(fg).toEqual([255,255,255]);for(const r of t.rects){for(let y=Math.max(0,Math.floor((r.y-m.box.y)*height/m.box.h));y<Math.min(height,Math.ceil((r.y+r.h-m.box.y)*height/m.box.h));y++)for(let x=Math.max(0,Math.floor((r.x-m.box.x)*width/m.box.w));x<Math.min(width,Math.ceil((r.x+r.w-m.box.x)*width/m.box.w));x++){const i=(y*width+x)*channels,b=[...hidden.data.subarray(i,i+3)];const a=lum(fg),v=lum(b);min=Math.min(min,(Math.max(a,v)+.05)/(Math.min(a,v)+.05));if(Math.max(...b.map((c,j)=>Math.abs(c-normal.data[i+j])))>20)diff++}}}
+ for(const t of m.text){const fg=(t.color.match(/[\d.]+/g)||[]).slice(0,3).map(Number);if(requireWhite)expect(fg).toEqual([255,255,255]);else expect(fg).toHaveLength(3);for(const r of t.rects){for(let y=Math.max(0,Math.floor((r.y-m.box.y)*height/m.box.h));y<Math.min(height,Math.ceil((r.y+r.h-m.box.y)*height/m.box.h));y++)for(let x=Math.max(0,Math.floor((r.x-m.box.x)*width/m.box.w));x<Math.min(width,Math.ceil((r.x+r.w-m.box.x)*width/m.box.w));x++){const i=(y*width+x)*channels,b=[...hidden.data.subarray(i,i+3)];const a=lum(fg),v=lum(b);min=Math.min(min,(Math.max(a,v)+.05)/(Math.min(a,v)+.05));if(Math.max(...b.map((c,j)=>Math.abs(c-normal.data[i+j])))>20)diff++}}}
  console.log('Stock contrast',await locator.innerText(),{state,min,diff,text:m.text.map(t=>t.color)});expect(diff).toBeGreaterThan(8);expect(min).toBeGreaterThanOrEqual(4.5);
 }
 
@@ -254,8 +254,9 @@ test('stock primary buttons retain readable actual labels and optical material',
  }
 });
 
-test('stock fallback retains white-label contrast and coherent phone header menus',async({page})=>{
- test.setTimeout(120000);await page.setViewportSize({width:390,height:844});
+test('stock fallback retains white-label contrast and coherent phone header menus',async({browser,baseURL})=>{
+ test.setTimeout(120000);const context=await browser.newContext({baseURL,viewport:{width:390,height:844},hasTouch:true});const page=await context.newPage();
+ try{
  // Exercise the documented built-in fallback without replacing its material.
  await page.route('**/glasskit/scene-*.js',route=>route.abort());
  for(const theme of ['light','dark'])for(const route of ['/','/iwatch/','/homestead/','/renfo/']){
@@ -266,13 +267,31 @@ test('stock fallback retains white-label contrast and coherent phone header menu
   await mkdir('.codex-previews',{recursive:true});await page.screenshot({path:`.codex-previews/context-phone-${route.replaceAll('/','-')}-${theme}.png`});
   await page.getByRole('button',{name:'Appearance',exact:true}).click();
   const popup=page.getByRole('menu',{name:'Appearance',exact:true});await expect(popup).toBeVisible();
+  expect(await page.evaluate(()=>matchMedia('(pointer: coarse)').matches)).toBe(true);
+  await expect(popup.getByRole('menuitemradio')).toHaveCount(3);
+  for(const row of await popup.getByRole('menuitemradio').all()){await expect(row).toHaveCSS('min-height','36px');expect(await row.evaluate(e=>e.offsetHeight)).toBe(36)}
   await expect.poll(async()=>{const b=await popup.boundingBox(),h=await page.locator('.nav').boundingBox();return b&&h&&b.y>=h.y+h.height-1&&b.width<=192.5}).toBe(true);
   // Geometry can settle before Moerat's opening content blur clears. Capture only
   // after the actual stock label layer is sharp and visible, not a mid-morph frame.
   await expect.poll(()=>popup.evaluate(el=>{const layers=[el,...el.querySelectorAll('[data-lg-menu-clip],[data-lg-menu-content]')];return layers.every(n=>{const s=getComputedStyle(n);return s.filter==='none'&&Number(s.opacity)>=.999&&s.clipPath==='none'})})).toBe(true);
   await page.screenshot({path:`.codex-previews/context-phone-menu-${route.replaceAll('/','-')}-${theme}.png`});
+  await verifyStockContrast(page,popup.getByRole('menuitemradio',{name:'Light',exact:true}),'normal',false);
   await page.keyboard.press('Escape');await expect(page.getByRole('button',{name:'Appearance',exact:true})).toBeFocused();
   await verifyStockContrast(page,control);
+ }
+ }finally{await context.close()}
+});
+
+test('dense desktop appearance menu remains readable in both themes',async({page})=>{
+ test.setTimeout(120000);await page.setViewportSize({width:1440,height:900});await page.route('**/glasskit/scene-*.js',route=>route.abort());
+ for(const theme of ['light','dark'])for(const route of ['/','/iwatch/','/homestead/','/renfo/']){
+  await page.emulateMedia({colorScheme:theme});await page.goto(route);await expect(page.locator('html')).toHaveAttribute('data-stock-glass','mounted');
+  const trigger=page.getByRole('button',{name:'Appearance',exact:true});
+  await trigger.click();const popup=page.getByRole('menu',{name:'Appearance',exact:true});await expect(popup).toBeVisible();
+  await expect.poll(()=>popup.evaluate(el=>[el,...el.querySelectorAll('[data-lg-menu-clip],[data-lg-menu-content]')].every(n=>{const s=getComputedStyle(n);return s.filter==='none'&&Number(s.opacity)>=.999&&s.clipPath==='none'}))).toBe(true);
+  await mkdir('.codex-previews',{recursive:true});await page.screenshot({path:`.codex-previews/density-desktop-menu-${route.replaceAll('/','-')}-${theme}.png`});await verifyStockContrast(page,popup.getByRole('menuitemradio',{name:'Light',exact:true}),'normal',false);
+  await page.keyboard.press('Escape');await expect(trigger).toBeFocused();
+  if(route==='/'){await page.getByRole('button',{name:'Email me',exact:true}).scrollIntoViewIfNeeded();await page.screenshot({path:`.codex-previews/density-desktop-body-${theme}.png`})}
  }
 });
 

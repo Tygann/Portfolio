@@ -39,20 +39,69 @@ async function assertGalleryScrollEdges(gallery,page){
  assert.ok(Math.abs(d.pad-25)<=1,'desktop retains the normal card inset');assert.ok(d.overflow<=1,'desktop gallery does not become a scroller');
 }
 
-async function assertSelectedSegmentContrast(page,scheme){
+// DOM appearance changes before the worker's new optical frame is presented.
+// The documented native scene frame/drawn APIs are the presentation boundary.
+async function selectedSegmentState(page){
+ return page.evaluate(async()=>{const g=document.querySelector('#appFilter [data-lg-segmented]');if(!g)throw Error('Missing app selector');const runtime=await import('/ui/stock/stock.js');return {appearance:g.dataset.lgAppearance,tone:g.dataset.lgTone??null,entered:g.hasAttribute('data-lg-entered'),fallback:g.hasAttribute('data-lg-fallback'),frame:runtime.stockFrameOf(g),runtime:runtime.stockStatus()}});
+}
+async function awaitSelectedPaint(page,scheme,prior){
+ const group=page.locator('#appFilter [data-lg-segmented]'),handle=await group.elementHandle();
+ await page.waitForFunction(e=>e.getAttribute('data-lg-appearance')===document.documentElement.dataset.theme&&(e.hasAttribute('data-lg-entered')||e.hasAttribute('data-lg-fallback')),handle,{timeout:30000});
+ // If a theme switch changed the scene, native drawn() can initially see the
+ // previous settled frame before a new one is posted. Require actual advancement
+ // before using drawn()'s capture/compositor-settled boundary.
+ if(prior?.appearance!==scheme&&prior?.entered&&prior.frame?.shown>=0){
+  await page.waitForFunction(async({e,shown})=>{const {stockFrameOf,stockStatus}=await import('/ui/stock/stock.js');return Boolean(stockStatus().error&&e.hasAttribute('data-lg-fallback'))||(stockFrameOf(e)?.shown??-1)>shown},{e:handle,shown:prior.frame.shown},{timeout:30000});
+ }
+ return page.evaluate(async()=>{const {stockDrawn}=await import('/ui/stock/stock.js');return Promise.race([stockDrawn(),new Promise((_,reject)=>setTimeout(()=>reject(Error('Native Studio glass did not settle')),15000))])});
+}
+async function assertSelectedSegmentContrast(page,scheme,{prior=null,held=false}={}){
  const selected=page.locator('#appFilter [data-lg-segment][data-selected]');
- const group=page.locator('#appFilter [data-lg-segmented]');
- const handle=await selected.elementHandle();
- await page.waitForFunction(e=>{const g=e.closest('[data-lg-segmented]');return g.getAttribute('data-lg-appearance')===document.documentElement.dataset.theme&&(g.hasAttribute('data-lg-entered')||g.hasAttribute('data-lg-fallback'))},handle,{timeout:30000});
- await group.evaluate(e=>Promise.all(e.getAnimations({subtree:true}).map(a=>a.finished.catch(()=>{}))));
- const m=await selected.evaluate(e=>{const r=e.getBoundingClientRect(),n=[...e.childNodes].find(n=>n.nodeType===Node.TEXT_NODE&&n.textContent.trim());if(!n)throw Error('Missing native segment label');const t=document.createRange();t.selectNodeContents(n);const b=t.getBoundingClientRect();return {color:getComputedStyle(e).color,style:e.getAttribute('style'),x:b.left-r.left,y:b.top-r.top,w:b.width,h:b.height,width:r.width,height:r.height}});
- const expected=scheme==='light'?'rgb(0, 85, 180)':'rgb(96, 181, 255)';assert.equal(m.color,expected);
- const before=await sharp(await selected.screenshot({scale:'css'})).removeAlpha().raw().toBuffer({resolveWithObject:true});let after;
- try{await selected.evaluate(e=>e.style.setProperty('-webkit-text-fill-color','transparent','important'));after=await sharp(await selected.screenshot({scale:'css'})).removeAlpha().raw().toBuffer({resolveWithObject:true})}finally{await selected.evaluate((e,v)=>v===null?e.removeAttribute('style'):e.setAttribute('style',v),m.style)}
- assert.equal(before.info.width,after.info.width);assert.equal(before.info.height,after.info.height);
- const {width,height,channels}=after.info,fg=luminance(expected);let minimum=Infinity,pixels=0;
- for(let y=Math.max(0,Math.ceil(m.y*height/m.height));y<Math.min(height,Math.floor((m.y+m.h)*height/m.height));y++)for(let x=Math.max(0,Math.ceil(m.x*width/m.width));x<Math.min(width,Math.floor((m.x+m.w)*width/m.width));x++){const i=(y*width+x)*channels,b=Array.from(after.data.subarray(i,i+3)),a=Array.from(before.data.subarray(i,i+3));if(Math.max(...b.map((v,j)=>Math.abs(v-a[j])))<12)continue;const bg=luminance('rgb('+b.join(',')+')');minimum=Math.min(minimum,(Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05));pixels++;}
- console.log('native selected segment contrast '+JSON.stringify({scheme,minimum,pixels}));assert.ok(pixels>8&&minimum>=4.5,'actual selected segment text contrast '+minimum);
+ if(!held)await awaitSelectedPaint(page,scheme,prior);
+ const measure=()=>selected.evaluate(e=>{const g=e.closest('[data-lg-segmented]'),r=e.getBoundingClientRect(),n=[...e.childNodes].find(n=>n.nodeType===Node.TEXT_NODE&&n.textContent.trim());if(!n)throw Error('Missing native segment label');const t=document.createRange();t.selectNodeContents(n);const b=t.getBoundingClientRect();return {color:getComputedStyle(e).color,style:e.getAttribute('style'),tone:g.dataset.lgTone??null,appearance:g.dataset.lgAppearance,entered:g.hasAttribute('data-lg-entered'),fallback:g.hasAttribute('data-lg-fallback'),x:b.left-r.left,y:b.top-r.top,w:b.width,h:b.height,width:r.width,height:r.height}});
+ const capture=async()=>sharp(await selected.screenshot({scale:'css'})).removeAlpha().raw().toBuffer({resolveWithObject:true});
+ const settle=()=>held?page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))):awaitSelectedPaint(page,scheme,null);
+ let last=null;
+ for(let attempt=0;attempt<3;attempt++){
+  // A retry is permitted only on objectively different frame geometry/background,
+  // never on low contrast. Measure the visible, text-hidden and restored frames.
+  await settle();const m=await measure(),before=await capture();let hidden,after;
+  try{await selected.evaluate(e=>e.style.setProperty('-webkit-text-fill-color','transparent','important'));await settle();hidden=await capture();after=await measure()}finally{await selected.evaluate((e,v)=>v===null?e.removeAttribute('style'):e.setAttribute('style',v),m.style)}
+  await settle();const restored=await capture(),restoredState=await measure();
+  const sameGeometry=[after,restoredState].every(a=>a.tone===m.tone&&a.appearance===m.appearance&&a.color===m.color&&['x','y','w','h','width','height'].every(k=>Math.abs(a[k]-m[k])<.5))&&[hidden,restored].every(a=>a.info.width===before.info.width&&a.info.height===before.info.height&&a.info.channels===before.info.channels);
+  if(!sameGeometry){last={reason:'geometry or material tone changed',m,after,restoredState};console.log('native selected invalid frame '+JSON.stringify(last));continue}
+  const expected=(m.tone??scheme)==='dark'?'rgb(96, 181, 255)':'rgb(0, 85, 180)';assert.equal(m.color,expected,'selected foreground follows actual native material tone');
+  const {width,height,channels}=hidden.info,fg=luminance(expected),x0=Math.max(0,Math.ceil(m.x*width/m.width)),x1=Math.min(width,Math.floor((m.x+m.w)*width/m.width)),y0=Math.max(0,Math.ceil(m.y*height/m.height)),y1=Math.min(height,Math.floor((m.y+m.h)*height/m.height));let minimum=Infinity,pixels=0,outside=0,outsideDiff=0,restoreDiff=0;
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+   const i=(y*width+x)*channels,b=[...hidden.data.subarray(i,i+3)],a=[...before.data.subarray(i,i+3)],r=[...restored.data.subarray(i,i+3)];
+   if(Math.max(...r.map((v,j)=>Math.abs(v-a[j])))>20)restoreDiff++;
+   const inLabel=x>=x0&&x<x1&&y>=y0&&y<y1;
+   if(!inLabel){if(x<x0-2||x>=x1+2||y<y0-2||y>=y1+2){outside++;if(Math.max(...b.map((v,j)=>Math.abs(v-a[j])))>20)outsideDiff++}continue}
+   if(Math.max(...b.map((v,j)=>Math.abs(v-a[j])))<12)continue;
+   const bg=luminance('rgb('+b.join(',')+')');minimum=Math.min(minimum,(Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05));pixels++;
+  }
+  const outsideRatio=outsideDiff/Math.max(1,outside),restoreRatio=restoreDiff/(width*height);
+  last={scheme,tone:m.tone,appearance:m.appearance,entered:m.entered,fallback:m.fallback,held,attempt,minimum,pixels,outsideRatio,restoreRatio};
+  if(process.env.STUDIO_VISUAL_OUTPUT){const prefix=process.env.STUDIO_VISUAL_OUTPUT+'/selected-'+scheme+(held?'-held-frame':'')+'-'+attempt;for(const [label,raw] of [['visible',before],['hidden',hidden],['restored',restored]])await sharp(raw.data,{raw:{width,height,channels}}).png().toFile(prefix+'-'+label+'.png')}
+  if(outsideRatio>.02||restoreRatio>.02){console.log('native selected invalid frame '+JSON.stringify(last));continue}
+  console.log('native selected segment contrast '+JSON.stringify(last));
+  assert.ok(Number.isFinite(minimum)&&pixels>8&&minimum>=4.5,'actual selected segment text contrast '+minimum+' '+JSON.stringify(last));return last;
+ }
+ assert.fail('native selected frame pair must be geometrically and optically stable '+JSON.stringify(last));
+}
+async function changeSelectedTheme(page,scheme,{delayFrame=false}={}){
+ const prior=await selectedSegmentState(page),hold=Boolean(delayFrame&&prior.appearance!==scheme&&prior.entered&&!prior.runtime.error&&prior.tone);
+ if(hold)await page.evaluate(()=>{window.__holdStockFrames=true});
+ try{
+  await page.evaluate(mode=>window.studioAppearance.setMode(mode),scheme);
+  await page.waitForFunction(v=>document.documentElement.dataset.theme===v,scheme);
+  if(hold){
+   await page.waitForFunction(v=>window.__heldStockFrames.length>0&&document.querySelector('#appFilter [data-lg-segmented]').dataset.lgAppearance===v,scheme,{timeout:10000});
+   const delayed=await selectedSegmentState(page);assert.equal(delayed.tone,prior.tone,'native tone still reflects the earlier genuine optical frame');
+   const readable=await assertSelectedSegmentContrast(page,scheme,{held:true});assert.equal(readable.tone,prior.tone);
+  }
+ }finally{if(hold)await page.evaluate(()=>window.__releaseStockFrames())}
+ return assertSelectedSegmentContrast(page,scheme,{prior});
 }
 async function measureStockPrimaryPaint(page){
  const failures=[];for(const scheme of ['light','dark']){await page.evaluate(mode=>window.studioAppearance.setMode(mode),scheme);await page.waitForFunction(v=>document.documentElement.dataset.theme===v,scheme);
@@ -107,6 +156,8 @@ test('stock Studio controls use actual upstream and preserve native capture/dial
  try {browser=process.env.STUDIO_LAYOUT_BROWSER==='firefox'?await firefox.launch():process.env.STUDIO_LAYOUT_BROWSER==='webkit'?await webkit.launch(process.env.STUDIO_WEBKIT_PATH?{executablePath:process.env.STUDIO_WEBKIT_PATH}:{}):await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox','--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader']});
  const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[],assetRequests=new Map();page.on('request',r=>{const u=new URL(r.url());if(u.pathname.startsWith('/api/assets/'))assetRequests.set(u.pathname,(assetRequests.get(u.pathname)||0)+1)});page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  const foreignRequests=[];page.on('request',r=>{if(!r.url().startsWith('blob:')&&!r.url().startsWith('data:')&&new URL(r.url()).origin!=='http://127.0.0.1:'+server.address().port)foreignRequests.push(r.url())});
+ // Controlled test-only scheduling: delay actual outgoing optical frames, not pixels or theme/tone.
+ await page.addInitScript(()=>{const post=Worker.prototype.postMessage;window.__holdStockFrames=false;window.__heldStockFrames=[];Worker.prototype.postMessage=function(message,...rest){if(window.__holdStockFrames&&message?.type==='frame'){window.__heldStockFrames.push({worker:this,args:[structuredClone(message),...rest]});return}return post.call(this,message,...rest)};window.__releaseStockFrames=()=>{window.__holdStockFrames=false;for(const {worker,args} of window.__heldStockFrames.splice(0))post.apply(worker,args)}});
  await page.addInitScript(()=>{window.__materialCanvasCalls=0;const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(...args){window.__materialCanvasCalls++;return original.apply(this,args)}});
  // Controlled test-only scheduling: prove CSS can update before the responsive
  // client callback, so size assertions must wait for the genuine toolbar state.
@@ -181,7 +232,7 @@ test('stock Studio controls use actual upstream and preserve native capture/dial
  assert.ok(await page.locator('#appFilter [data-lg-segment]').evaluateAll(es=>es.every(e=>getComputedStyle(e).color!=='rgba(0, 0, 0, 0)'&&e.getBoundingClientRect().height>=36)));
  assert.notEqual(await page.locator('#appFilter [data-lg-segmented]').getAttribute('data-lg-native-labels'),null);
  assert.equal(await page.locator('#appFilter .all-apps-icon').evaluate(e=>getComputedStyle(e).backgroundColor),'rgba(0, 0, 0, 0)');
- for(const width of [1095,390]){await page.setViewportSize({width,height:width===1095?755:844});await page.waitForFunction(w=>innerWidth===w&&document.getElementById('appFilter').dataset.compact===String(w<=900),width);for(const scheme of ['light','dark']){await page.evaluate(mode=>window.studioAppearance.setMode(mode),scheme);await page.waitForFunction(v=>document.documentElement.dataset.theme===v,scheme);await assertPageBounds(page,width);if(width===1095)await assertSelectedSegmentContrast(page,scheme);assert.ok(await page.locator('.topbar button,.intro button,.footer button').evaluateAll(es=>es.filter(e=>e.getBoundingClientRect().width>0).every(e=>e.getBoundingClientRect().height>=(matchMedia('(max-width:680px), (pointer:coarse)').matches?44:36)-.01)));assert.ok(await page.locator('[data-studio-control="appearanceButton"] svg').evaluate(e=>Math.abs(e.getBoundingClientRect().width-24)<=.01));assert.ok(await page.locator('[data-studio-control="galleryViewButton"] .device-symbol').evaluate(e=>{const c=getComputedStyle(e);return c.backgroundColor===c.color&&e.getBoundingClientRect().width===16}),'device artwork follows actual adaptive foreground like the adjacent View glyphs');if(process.env.STUDIO_VISUAL_OUTPUT)await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/density-'+scheme+'-'+width+'.png'});}}
+ for(const width of [1095,390]){await page.setViewportSize({width,height:width===1095?755:844});await page.waitForFunction(w=>innerWidth===w&&document.getElementById('appFilter').dataset.compact===String(w<=900),width);for(const scheme of ['light','dark']){if(width===1095)await changeSelectedTheme(page,scheme,{delayFrame:scheme==='dark'});else{await page.evaluate(mode=>window.studioAppearance.setMode(mode),scheme);await page.waitForFunction(v=>document.documentElement.dataset.theme===v,scheme)}await assertPageBounds(page,width);assert.ok(await page.locator('.topbar button,.intro button,.footer button').evaluateAll(es=>es.filter(e=>e.getBoundingClientRect().width>0).every(e=>e.getBoundingClientRect().height>=(matchMedia('(max-width:680px), (pointer:coarse)').matches?44:36)-.01)));assert.ok(await page.locator('[data-studio-control="appearanceButton"] svg').evaluate(e=>Math.abs(e.getBoundingClientRect().width-24)<=.01));assert.ok(await page.locator('[data-studio-control="galleryViewButton"] .device-symbol').evaluate(e=>{const c=getComputedStyle(e);return c.backgroundColor===c.color&&e.getBoundingClientRect().width===16}),'device artwork follows actual adaptive foreground like the adjacent View glyphs');if(process.env.STUDIO_VISUAL_OUTPUT)await page.screenshot({path:process.env.STUDIO_VISUAL_OUTPUT+'/density-'+scheme+'-'+width+'.png'});}if(width===1095)await changeSelectedTheme(page,'light',{delayFrame:true});}
  await page.setViewportSize({width:1280,height:800});await page.waitForFunction(()=>document.getElementById('appFilter').dataset.compact==='false');
  const primaryContrastFailures=await measureStockPrimaryPaint(page);assert.ok(await page.getByRole('button',{name:'More Actions'}).evaluate(e=>{const r=e.getBoundingClientRect(),g=e.querySelector('svg').getBoundingClientRect();return r.width===44&&r.height===44&&g.width===24&&g.height===24}),'Moerat circular menu trigger and three-dot glyph dimensions');
  assert.ok(await page.locator('[data-studio-control][aria-haspopup=menu][data-lg-button]').count()>=3,'menus use the genuine stock button trigger');assert.ok(await page.locator('.topbar button,.intro button').evaluateAll(nodes=>{const r=nodes.map(e=>e.getBoundingClientRect()).filter(b=>b.width>0&&b.height>0);return r.every((a,i)=>a.width>=24&&a.height>=24||r.every((b,j)=>i===j||Math.hypot(a.left+a.width/2-b.left-b.width/2,a.top+a.height/2-b.top-b.height/2)>=24))}),'small desktop stock tools have nonoverlapping 24px target circles');assert.ok(await page.locator('#appFilter [data-lg-segment]').evaluateAll(els=>els.every(e=>{const r=e.getBoundingClientRect();return e.scrollWidth<=e.clientWidth+1&&[...e.children].every(n=>{const b=n.getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1})})), 'desktop segments contain their own icons and label without crowding');for(const name of ['Appearance','Account menu']){const control=page.getByRole('button',{name,exact:true});assert.notEqual(await control.getAttribute(name==='Account menu'?'data-lg-toolbar-item':'data-lg-button'),null);assert.ok(await control.evaluate(e=>{const r=e.getBoundingClientRect();return r.width===44&&r.height===44}));}const headerCenters=await page.locator('.account button[aria-haspopup=menu]').evaluateAll(els=>els.map(e=>{const r=e.getBoundingClientRect();return r.top+r.height/2}));assert.equal(headerCenters.length,2);assert.ok(Math.abs(headerCenters[0]-headerCenters[1])<=1,'distinct stock header controls vertically centered');assert.ok(await page.getByRole('button',{name:'Account menu'}).evaluate(e=>{const r=e.getBoundingClientRect(),a=e.querySelector('img').getBoundingClientRect();return a.width===36&&a.height===36&&a.top>=r.top-.5&&a.bottom<=r.bottom+.5&&a.left>=r.left-.5&&a.right<=r.right+.5}),'intrinsic avatar fits stock button without cropping or custom sizing');await page.getByRole('button',{name:'Account menu'}).click();const accountMenu=page.getByRole('menu',{name:'Account menu'});assert.ok(await accountMenu.getByRole('menuitem',{name:'Sign Out'}).isVisible());assert.equal(await page.locator('#accountAvatar').count(),1,'account popup keeps only one private avatar element');assert.match(await accountMenu.textContent(),/Build 61 · c32df19/);await page.keyboard.press('Escape');assert.equal(await page.getByRole('button',{name:'Account menu'}).evaluate(e=>document.activeElement===e),true);await page.getByRole('button',{name:'Account menu'}).click();await page.mouse.click(1,80);assert.equal(await page.getByRole('button',{name:'Account menu'}).getAttribute('aria-expanded'),'false');await page.getByRole('button',{name:'More Actions'}).click();await page.getByRole('button',{name:'Appearance',exact:true}).click();assert.equal(await page.getByRole('button',{name:'More Actions'}).getAttribute('aria-expanded'),'false');await page.keyboard.press('Escape');

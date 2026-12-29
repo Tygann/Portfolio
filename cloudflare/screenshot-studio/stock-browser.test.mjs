@@ -56,23 +56,27 @@ async function awaitSelectedPaint(page,scheme,prior){
    const watchdog=setTimeout(()=>{finished=true;reject(Error('Native selected surface did not present '+JSON.stringify(last)))},30000);
    const finish=()=>{if(finished)return;finished=true;clearTimeout(watchdog);resolve()};
    const ready=()=>{
-    const g=document.querySelector('#appFilter [data-lg-segmented]'),s=stockStatus(),r=g?.getBoundingClientRect();
-    last={initialized:s.initialized,error:s.error,appearance:g?.dataset.lgAppearance,tone:g?.dataset.lgTone,entered:g?.hasAttribute('data-lg-entered'),fallback:g?.hasAttribute('data-lg-fallback'),frame:g?stockFrameOf(g):null,required};
-    if(!s.initialized||!r||r.width<=0||r.height<=0||last.appearance!==scheme||document.documentElement.dataset.theme!==scheme)return false;
-    // A pending CSS face while the worker is still loading is not a genuine
-    // unsupported-renderer fallback. Only an actual reported renderer error is.
-    if(last.fallback)return Boolean(s.error)?'fallback':false;
+    const g=document.querySelector('#appFilter [data-lg-segmented]'),e=g?.querySelector('[data-lg-segment][data-selected]'),s=stockStatus(),r=e?.getBoundingClientRect(),css=g?getComputedStyle(g):null,paint=css?.backgroundColor??'transparent';
+    const hit=r&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2),visible=Boolean(r&&r.width>0&&r.height>0&&css?.visibility==='visible'&&Number(css.opacity)>0),hitSelected=Boolean(e&&hit&&e.contains(hit)),fallbackPaint=paint!=='transparent'&&!/,\s*0(?:\.0+)?\)$/.test(paint);
+    last={initialized:s.initialized,error:s.error,appearance:g?.dataset.lgAppearance,tone:g?.dataset.lgTone,entered:g?.hasAttribute('data-lg-entered'),fallback:g?.hasAttribute('data-lg-fallback'),frame:g?stockFrameOf(g):null,visible,hitSelected,paint,required};
+    if(!s.initialized||!visible||!hitSelected||last.appearance!==scheme||document.documentElement.dataset.theme!==scheme)return false;
+    // A native CSS face can be visible on one surface while the shared renderer
+    // presents other surfaces successfully. Treat actual hit-tested, painted
+    // fallback as a user-visible state, not a fabricated global renderer error.
+    // A bare pending/transparent marker is insufficient. The later three-image
+    // proof rejects any marker, tone, geometry or paint change during a sample.
+    if(last.fallback)return fallbackPaint?(s.error?'fallback-error':'fallback-live'):false;
     if(!last.entered||!last.frame)return false;
     required??=Math.max(last.frame.next-1,prior?.appearance!==scheme&&prior?.entered?(prior.frame?.shown??-1)+1:0);
     return last.tone===scheme&&last.frame.shown>=required?'presented':false;
    };
    const poll=()=>{
     if(finished)return;
-    const state=ready();if(state==='fallback'){finish();return}
-    if(state==='presented'){
+    const state=ready();if(state==='fallback-error'){finish();return}
+    if(state==='presented'||state==='fallback-live'){
      // A worker message precedes the browser compositor commit. Recheck
      // presentation after two actual display frames, not a fixed sleep.
-     requestAnimationFrame(()=>requestAnimationFrame(()=>{if(finished)return;if(ready())finish();else poll()}));return;
+     requestAnimationFrame(()=>requestAnimationFrame(()=>{if(finished)return;if(ready()===state)finish();else poll()}));return;
     }
     setTimeout(poll,16);
    };
@@ -83,17 +87,17 @@ async function awaitSelectedPaint(page,scheme,prior){
 async function assertSelectedSegmentContrast(page,scheme,{prior=null,held=false}={}){
  const selected=page.locator('#appFilter [data-lg-segment][data-selected]');
  if(!held)await awaitSelectedPaint(page,scheme,prior);
- const measure=()=>selected.evaluate(async e=>{const {stockStatus}=await import('/ui/stock/stock.js'),runtime=stockStatus();const g=e.closest('[data-lg-segmented]'),r=e.getBoundingClientRect(),n=[...e.childNodes].find(n=>n.nodeType===Node.TEXT_NODE&&n.textContent.trim());if(!n)throw Error('Missing native segment label');const t=document.createRange();t.selectNodeContents(n);const b=t.getBoundingClientRect();return {runtimeError:runtime.error,color:getComputedStyle(e).color,groupColor:getComputedStyle(g).color,style:e.getAttribute('style'),tone:g.dataset.lgTone??null,appearance:g.dataset.lgAppearance,entered:g.hasAttribute('data-lg-entered'),fallback:g.hasAttribute('data-lg-fallback'),x:b.left-r.left,y:b.top-r.top,w:b.width,h:b.height,width:r.width,height:r.height}});
+ const measure=()=>selected.evaluate(async e=>{const {stockStatus,stockFrameOf}=await import('/ui/stock/stock.js'),runtime=stockStatus();const g=e.closest('[data-lg-segmented]'),r=e.getBoundingClientRect(),css=getComputedStyle(g),paint=css.backgroundColor,hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2),visible=r.width>0&&r.height>0&&css.visibility==='visible'&&Number(css.opacity)>0,hitSelected=Boolean(hit&&e.contains(hit)),fallbackPaint=paint!=='transparent'&&!/,\s*0(?:\.0+)?\)$/.test(paint),n=[...e.childNodes].find(n=>n.nodeType===Node.TEXT_NODE&&n.textContent.trim());if(!n)throw Error('Missing native segment label');const t=document.createRange();t.selectNodeContents(n);const b=t.getBoundingClientRect();return {runtimeError:runtime.error,frame:stockFrameOf(g),visible,hitSelected,fallbackPaint,paint,color:getComputedStyle(e).color,groupColor:getComputedStyle(g).color,style:e.getAttribute('style'),tone:g.dataset.lgTone??null,appearance:g.dataset.lgAppearance,entered:g.hasAttribute('data-lg-entered'),fallback:g.hasAttribute('data-lg-fallback'),x:b.left-r.left,y:b.top-r.top,w:b.width,h:b.height,width:r.width,height:r.height}});
  const capture=async()=>sharp(await selected.screenshot({scale:'css',caret:'initial',animations:'allow'})).removeAlpha().raw().toBuffer({resolveWithObject:true});
  const settle=()=>held?page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))):awaitSelectedPaint(page,scheme,null);
  let last=null;
  for(let attempt=0;attempt<3;attempt++){
   // A retry is permitted only on objectively different frame geometry/background,
   // never on low contrast. Measure the visible, text-hidden and restored frames.
-  await settle();const m=await measure();if(m.fallback?!m.runtimeError:!m.entered){last={reason:'native presentation still pending',m};console.log('native selected invalid frame '+JSON.stringify(last));continue}const before=await capture();let hidden,after;
+  await settle();const m=await measure();if(!m.visible||!m.hitSelected||(m.fallback?!m.fallbackPaint:!m.entered)){last={reason:'native surface not yet visible and hit-testable',m};console.log('native selected invalid frame '+JSON.stringify(last));continue}const before=await capture();let hidden,after;
   try{await selected.evaluate(e=>e.style.setProperty('-webkit-text-fill-color','transparent','important'));await settle();hidden=await capture();after=await measure()}finally{await selected.evaluate((e,v)=>v===null?e.removeAttribute('style'):e.setAttribute('style',v),m.style)}
   await settle();const restored=await capture(),restoredState=await measure();
-  const sameGeometry=[after,restoredState].every(a=>a.tone===m.tone&&a.appearance===m.appearance&&a.color===m.color&&a.groupColor===m.groupColor&&a.entered===m.entered&&a.fallback===m.fallback&&a.runtimeError===m.runtimeError&&['x','y','w','h','width','height'].every(k=>Math.abs(a[k]-m[k])<.5))&&[hidden,restored].every(a=>a.info.width===before.info.width&&a.info.height===before.info.height&&a.info.channels===before.info.channels);
+  const sameGeometry=[after,restoredState].every(a=>a.tone===m.tone&&a.appearance===m.appearance&&a.color===m.color&&a.groupColor===m.groupColor&&a.entered===m.entered&&a.fallback===m.fallback&&a.runtimeError===m.runtimeError&&a.visible&&a.hitSelected&&(!m.fallback||a.fallbackPaint&&a.paint===m.paint)&&['x','y','w','h','width','height'].every(k=>Math.abs(a[k]-m[k])<.5))&&[hidden,restored].every(a=>a.info.width===before.info.width&&a.info.height===before.info.height&&a.info.channels===before.info.channels);
   if(!sameGeometry){last={reason:'geometry or material tone changed',m,after,restoredState};console.log('native selected invalid frame '+JSON.stringify(last));continue}
   const expected=!m.entered||m.fallback?m.groupColor:(m.tone??scheme)==='dark'?'rgb(96, 181, 255)':'rgb(0, 85, 180)';assert.equal(m.color,expected,'selected foreground follows actual native tone and uses native textual foreground without genuinely rendered glass');
   const {width,height,channels}=hidden.info,fg=luminance(expected),x0=Math.max(0,Math.ceil(m.x*width/m.width)),x1=Math.min(width,Math.floor((m.x+m.w)*width/m.width)),y0=Math.max(0,Math.ceil(m.y*height/m.height)),y1=Math.min(height,Math.floor((m.y+m.h)*height/m.height));let minimum=Infinity,pixels=0,outside=0,outsideDiff=0,restoreDiff=0;
@@ -106,7 +110,7 @@ async function assertSelectedSegmentContrast(page,scheme,{prior=null,held=false}
    const bg=luminance('rgb('+b.join(',')+')');minimum=Math.min(minimum,(Math.max(fg,bg)+.05)/(Math.min(fg,bg)+.05));pixels++;
   }
   const outsideRatio=outsideDiff/Math.max(1,outside),restoreRatio=restoreDiff/(width*height);
-  last={scheme,tone:m.tone,appearance:m.appearance,entered:m.entered,fallback:m.fallback,held,attempt,minimum,pixels,outsideRatio,restoreRatio};
+  last={scheme,tone:m.tone,appearance:m.appearance,entered:m.entered,fallback:m.fallback,runtimeError:m.runtimeError,frame:m.frame,hitSelected:m.hitSelected,paint:m.paint,held,attempt,minimum,pixels,outsideRatio,restoreRatio};
   if(process.env.STUDIO_VISUAL_OUTPUT){const prefix=process.env.STUDIO_VISUAL_OUTPUT+'/selected-'+scheme+(held?'-held-frame':'')+'-'+attempt;for(const [label,raw] of [['visible',before],['hidden',hidden],['restored',restored]])await sharp(raw.data,{raw:{width,height,channels}}).png().toFile(prefix+'-'+label+'.png')}
   if(outsideRatio>.02||restoreRatio>.02){console.log('native selected invalid frame '+JSON.stringify(last));continue}
   console.log('native selected segment contrast '+JSON.stringify(last));
@@ -116,7 +120,7 @@ async function assertSelectedSegmentContrast(page,scheme,{prior=null,held=false}
 }
 async function changeSelectedTheme(page,scheme,{delayFrame=false}={}){
  const prior=await selectedSegmentState(page),hold=Boolean(delayFrame&&prior.appearance!==scheme&&prior.entered&&!prior.runtime.error&&prior.tone);
- if(hold)await page.evaluate(()=>{window.__holdStockFrames=true});
+ if(hold)await page.evaluate(()=>{window.__holdStockFrames=true});else if(delayFrame)console.log('native selected transition measured without holding an unavailable prior genuine frame '+JSON.stringify(prior));
  try{
   await page.evaluate(mode=>window.studioAppearance.setMode(mode),scheme);
   await page.waitForFunction(v=>document.documentElement.dataset.theme===v,scheme);

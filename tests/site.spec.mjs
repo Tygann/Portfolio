@@ -314,9 +314,22 @@ test('neutral stock header glyphs are visibly readable in both themes',async({pa
   if(browserName==='chromium')await expect.poll(()=>page.locator('[data-lg-entered]:not([data-lg-fallback])').count(),{timeout:30000}).toBeGreaterThan(0);
   for(const name of width===390?['Appearance','Navigation']:['Appearance']){
    const button=page.getByRole('button',{name,exact:true}),glyph=button.locator('svg[data-stock-neutral-glyph]');await expect(glyph).toBeVisible();
-   const box=await glyph.boundingBox(),btn=await button.boundingBox(),stroke=await glyph.evaluate(el=>getComputedStyle(el).stroke);const fg=(stroke.match(/[\d.]+/g)||[]).slice(0,3).map(Number);expect(fg).toHaveLength(3);
+   // Escape restores focus before the stock toolbar's native spring is settled.
+   // Sample the same actual visible raster, not two differently sized animation frames.
+   const paint=async hidden=>button.evaluate(async(e,hidden)=>{
+    const g=e.querySelector('svg[data-stock-neutral-glyph]'),group=e.closest('[data-lg-toolbar]');
+    const rect=n=>{const r=n.getBoundingClientRect();return{x:r.x,y:r.y,width:r.width,height:r.height}};
+    const identity=n=>{const s=getComputedStyle(n);return(s.transform==='none'||new DOMMatrix(s.transform).isIdentity)&&(s.scale==='none'||s.scale.split(' ').every(v=>Number(v)===1))&&Number(s.opacity)>=.999};
+    const sample=()=>{const b=rect(e),box=rect(g),hit=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);return !document.querySelector('[data-lg-menu-popup]')&&!e.hasAttribute('data-lg-absorbed')&&!group?.hasAttribute('data-lg-hidden')&&[e,g,...(group?[group]:[])].every(identity)&&getComputedStyle(g).visibility===(hidden?'hidden':'visible')&&b.width>0&&b.height>0&&box.width>0&&box.height>0&&(hit===e||e.contains(hit))?{btn:b,box,stroke:getComputedStyle(g).stroke}:null};
+    const first=sample();await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const last=sample();return first&&last&&JSON.stringify(first)===JSON.stringify(last)?last:null;
+   },hidden);
+   let measured;await expect.poll(async()=>{measured=await paint(false);return measured!==null},{timeout:15000}).toBe(true);
+   const {box,btn,stroke}=measured;const fg=(stroke.match(/[\d.]+/g)||[]).slice(0,3).map(Number);expect(fg).toHaveLength(3);
    const before=await sharp(await button.screenshot({scale:'css'})).removeAlpha().raw().toBuffer({resolveWithObject:true});let after;
-   try{await glyph.evaluate(e=>e.style.visibility='hidden');after=await sharp(await button.screenshot({scale:'css'})).removeAlpha().raw().toBuffer({resolveWithObject:true})}finally{await glyph.evaluate(e=>e.style.removeProperty('visibility'))}
+   expect(await paint(false)).toEqual(measured);
+   try{await glyph.evaluate(e=>e.style.visibility='hidden');expect(await paint(true)).toEqual(measured);after=await sharp(await button.screenshot({scale:'css'})).removeAlpha().raw().toBuffer({resolveWithObject:true});expect(await paint(true)).toEqual(measured)}finally{await glyph.evaluate(e=>e.style.removeProperty('visibility'))}
+   expect(await paint(false)).toEqual(measured);
+   expect([after.info.width,after.info.height,after.info.channels]).toEqual([before.info.width,before.info.height,before.info.channels]);
    const {width,height,channels}=after.info;let min=Infinity,changed=0;
    for(let y=Math.max(0,Math.floor((box.y-btn.y)*height/btn.height));y<Math.min(height,Math.ceil((box.y+box.height-btn.y)*height/btn.height));y++)for(let x=Math.max(0,Math.floor((box.x-btn.x)*width/btn.width));x<Math.min(width,Math.ceil((box.x+box.width-btn.x)*width/btn.width));x++){
     const i=(y*width+x)*channels,bg=[...after.data.subarray(i,i+3)];if(Math.max(...bg.map((v,j)=>Math.abs(v-before.data[i+j])))<25)continue;changed++;let a=lum(fg),b=lum(bg);min=Math.min(min,(Math.max(a,b)+.05)/(Math.min(a,b)+.05))
